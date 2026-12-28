@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="id.bagas.browser"
-    android:versionCode="14"
-    android:versionName="2.3">
+    android:versionCode="15"
+    android:versionName="2.4">
 
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34" />
 
@@ -43,7 +43,7 @@
             android:label="Estte Browser"
             android:exported="true"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -68,7 +68,7 @@
             android:process=":profil2"
             android:taskAffinity="id.bagas.browser.profil2"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".Profile3Activity"
@@ -77,7 +77,7 @@
             android:process=":profil3"
             android:taskAffinity="id.bagas.browser.profil3"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".Profile4Activity"
@@ -86,7 +86,7 @@
             android:process=":profil4"
             android:taskAffinity="id.bagas.browser.profil4"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".Profile5Activity"
@@ -95,7 +95,7 @@
             android:process=":profil5"
             android:taskAffinity="id.bagas.browser.profil5"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
 
 
@@ -106,7 +106,7 @@
             android:process=":profil6"
             android:taskAffinity="id.bagas.browser.profil6"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".Profile7Activity"
@@ -115,7 +115,7 @@
             android:process=":profil7"
             android:taskAffinity="id.bagas.browser.profil7"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".Profile8Activity"
@@ -124,7 +124,7 @@
             android:process=":profil8"
             android:taskAffinity="id.bagas.browser.profil8"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".Profile9Activity"
@@ -133,7 +133,7 @@
             android:process=":profil9"
             android:taskAffinity="id.bagas.browser.profil9"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".Profile10Activity"
@@ -142,7 +142,7 @@
             android:process=":profil10"
             android:taskAffinity="id.bagas.browser.profil10"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
         <!-- Mode samaran: proses + direktori data sendiri, data sesi
              dihapus saat sesi berakhir. -->
@@ -153,7 +153,7 @@
             android:process=":samaran"
             android:taskAffinity="id.bagas.browser.samaran"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
 
         <!-- Penyedia berkas APK update: tidak diekspor, hanya-baca,

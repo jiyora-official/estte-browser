@@ -63,12 +63,11 @@ public class ElegantBackground extends Drawable {
                 @Override
                 protected boolean removeEldestEntry(
                         java.util.Map.Entry<String, Bitmap> eldest) {
-                    if (size() > 3) {
-                        Bitmap b = eldest.getValue();
-                        if (b != null && !b.isRecycled()) b.recycle();
-                        return true;
-                    }
-                    return false;
+                    // JANGAN recycle bitmap yang terbuang: dengan hardware
+                    // acceleration bitmap itu mungkin masih dipakai GPU
+                    // untuk frame yang belum selesai ("trying to use a
+                    // recycled bitmap" = force close). Biarkan GC.
+                    return size() > 3;
                 }
             };
     private static final Paint BITMAP_PAINT = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -84,14 +83,23 @@ public class ElegantBackground extends Drawable {
         String key = iw + "x" + ih + (dark ? "d" : "l");
         Bitmap bmp = CACHE.get(key);
         if (bmp == null || bmp.isRecycled()) {
-            float scale = Math.min(1f, 1080f / Math.max(iw, ih));
-            int bw = Math.max(1, Math.round(iw * scale));
-            int bh = Math.max(1, Math.round(ih * scale));
-            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(bmp);
-            if (scale != 1f) c.scale(scale, scale);
-            drawSceneUncached(c, iw, ih, dark, density);
-            CACHE.put(key, bmp);
+            try {
+                float scale = Math.min(1f, 1080f / Math.max(iw, ih));
+                int bw = Math.max(1, Math.round(iw * scale));
+                int bh = Math.max(1, Math.round(ih * scale));
+                bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(bmp);
+                if (scale != 1f) c.scale(scale, scale);
+                drawSceneUncached(c, iw, ih, dark, density);
+                CACHE.put(key, bmp);
+            } catch (OutOfMemoryError e) {
+                // Memori penuh: latar polos saja, jangan force close
+                // hanya karena menggambar background.
+                Paint solid = new Paint();
+                solid.setColor(dark ? Color.rgb(24, 25, 30) : Color.WHITE);
+                canvas.drawRect(0, 0, w, h, solid);
+                return;
+            }
         }
         BITMAP_DST.set(0, 0, w, h);
         canvas.drawBitmap(bmp, null, BITMAP_DST, BITMAP_PAINT);

@@ -193,6 +193,12 @@ public class MainActivity extends Activity {
     private int lastLoaderPercent = -1;
     private String lastHistoryUrl;
     private boolean powerSaver;
+    // v2.4: mode aman pemulihan setelah crash beruntun + penjaga suffix
+    // direktori data WebView (hanya boleh dipasang sekali per proses).
+    private boolean safeMode;
+    private static boolean dataSuffixApplied;
+    private long lastRendererGoneMs;
+    private int rendererGoneCount;
     private String cachedSuggestionRaw;
     private JSONArray[] cachedSuggestionSources;
     private final Runnable saveTabsRunnable = this::saveTabs;
@@ -222,22 +228,45 @@ public class MainActivity extends Activity {
     boolean isIncognito() { return profileIndex() == 0; }
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        // Pencatat crash lokal dipasang sedini mungkin agar crash saat
+        // onCreate pun tercatat (laporan tanpa URL/token/data pribadi).
+        CrashLog.install(base, profileIndex());
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Isolasi profil: proses terpisah per profil (lihat manifest) +
         // direktori data WebView terpisah. Harus sebelum WebView/CookieManager
         // apa pun dibuat di proses ini. Profil 1 tanpa suffix agar cookies
         // dan login dari v1.0/v1.1 tetap dipakai.
-        if (profileIndex() != 1 && Build.VERSION.SDK_INT >= 28) {
-            WebView.setDataDirectorySuffix(isIncognito() ? "samaran"
-                    : "profil" + profileIndex());
+        // PENTING: setDataDirectorySuffix hanya boleh dipanggil SEKALI
+        // per proses. Proses profil tetap hidup setelah activity finish
+        // (pindah profil) dan activity dibuat ulang saat recreate tema/
+        // rotasi sistem; memanggilnya lagi melempar IllegalStateException
+        // = force close saat kembali ke profil itu. Ini tersangka utama
+        // force close yang masih dilaporkan setelah v2.3.
+        if (!dataSuffixApplied && profileIndex() != 1
+                && Build.VERSION.SDK_INT >= 28) {
+            try {
+                WebView.setDataDirectorySuffix(isIncognito() ? "samaran"
+                        : "profil" + profileIndex());
+            } catch (Throwable ignored) {
+                // Suffix sudah terpasang di proses ini; lanjutkan saja.
+            }
+            dataSuffixApplied = true;
         }
         super.onCreate(savedInstanceState);
+        // Mode aman pemulihan: dua crash dalam 10 menit -> pembukaan ini
+        // mematikan fitur berat agar pengguna tetap bisa masuk/update.
+        safeMode = CrashLog.consumeSafeMode(this);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE | Context.MODE_MULTI_PROCESS);
         profilePrefs = profileIndex() == 1 ? prefs
                 : getSharedPreferences(PREFS + (isIncognito() ? "_samaran"
                         : "_profil" + profileIndex()), MODE_PRIVATE);
         blockTrackersCached = prefs.getBoolean(KEY_BLOCK_TRACKERS, true);
-        powerSaver = isPowerSaverNow();
+        powerSaver = safeMode || isPowerSaverNow();
         purgeSensitiveHistory();
         applyThemePalette();
         if (getIntent() != null && getIntent().getBooleanExtra("pin_verified", false)) {
@@ -427,11 +456,30 @@ public class MainActivity extends Activity {
 
     /** Dialog awal (update, pengingat cookies, kunci PIN) setelah splash. */
     private void afterSplash() {
+        if (safeMode) showSafeModeNotice();
         if (profileIndex() == 1) {
             maybeAutoCheckUpdate();
-            maybeCookieReminder();
+            if (!safeMode) maybeCookieReminder();
         }
         maybeShowPinLock();
+    }
+
+    /** Pemberitahuan mode aman pemulihan setelah crash beruntun. */
+    private void showSafeModeNotice() {
+        dialog().setTitle("Mode aman pemulihan")
+                .setMessage("Estte Browser terdeteksi menutup sendiri dua kali "
+                        + "dalam waktu singkat, jadi pembukaan ini memakai "
+                        + "mode aman: animasi dan background dimatikan, tab "
+                        + "tersimpan tidak dimuat otomatis, dan hanya tab "
+                        + "aktif yang hidup. Tab Anda tetap tersimpan; ketuk "
+                        + "Muat ulang atau buka tab untuk memuatnya.\n\n"
+                        + "Bila masih menutup sendiri, buka Pengaturan, "
+                        + "Laporan crash terakhir, lalu kirim isinya untuk "
+                        + "diagnosis.")
+                .setPositiveButton("Mengerti", null)
+                .setNeutralButton("Cek update", (d, w) -> checkUpdate(true))
+                .setNegativeButton("Lihat laporan", (d, w) -> showCrashReport())
+                .show();
     }
 
     // ---------- Tema terang/gelap elegan ----------
@@ -508,7 +556,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean animationsEnabled() {
-        if (powerSaver) return false;
+        if (powerSaver || safeMode) return false;
         try {
             return android.provider.Settings.Global.getFloat(getContentResolver(),
                     android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f;
@@ -877,6 +925,11 @@ public class MainActivity extends Activity {
      * awal, pengalih tab, dan mode baca; WebView tetap bersih.
      */
     private Drawable makeElegantBackground() {
+        if (safeMode) {
+            // Mode aman: latar polos tanpa bitmap/animasi sama sekali.
+            return new android.graphics.drawable.ColorDrawable(
+                    darkTheme ? Color.rgb(24, 25, 30) : Color.WHITE);
+        }
         return new ElegantBackground(darkTheme,
                 getResources().getDisplayMetrics().density);
     }
@@ -1031,7 +1084,7 @@ public class MainActivity extends Activity {
                 saveProfileColor(profileIndex(), color);
                 styleProfileButton();
                 styleProfileLabel();
-                holder[0].dismiss();
+                dismissQuietly(holder[0]);
                 showToast("Warna profil diperbarui", false);
             });
             row.addView(b);
@@ -1141,7 +1194,7 @@ public class MainActivity extends Activity {
                 row.setBackground(sel);
             }
             row.setOnClickListener(v -> {
-                holder[0].dismiss();
+                dismissQuietly(holder[0]);
                 switchProfile(index);
             });
             list.addView(row);
@@ -1178,15 +1231,24 @@ public class MainActivity extends Activity {
         }
         final boolean[] pinVerified = {false};
         Runnable go = () -> {
+            if (isFinishing() || isDestroyed()) return;
             saveTabs();
             Intent intent = new Intent(this, profileActivityClass(index));
             if (pinVerified[0]) intent.putExtra("pin_verified", true);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-            startActivity(intent);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(intent);
+            } catch (Exception e) {
+                // Profil tujuan gagal dibuka: tetap di profil ini,
+                // jangan finish (dulu aplikasi bisa tertutup total).
+                showToast("Gagal membuka " + profileName(index), true);
+                return;
+            }
             // Tutup profil lama: WebView/prosesnya tidak lagi hidup di
             // latar menjalankan JS/timer (penyebab panas). Tab tersimpan
-            // dan dipulihkan saat profil ini dibuka lagi.
+            // dan dipulihkan saat profil ini dibuka lagi. Prosesnya
+            // sendiri tetap hidup; suffix data WebView dijaga agar tidak
+            // dipasang ulang saat profil ini dibuka lagi (lihat onCreate).
             finish();
         };
         if (index > 0 && hasPin(index)) {
@@ -1206,9 +1268,13 @@ public class MainActivity extends Activity {
         }
         saveTabs();
         Intent intent = new Intent(this, IncognitoActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-        startActivity(intent);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            showToast("Gagal membuka mode samaran", true);
+            return;
+        }
         finish();
     }
 
@@ -1396,11 +1462,16 @@ public class MainActivity extends Activity {
                         @Override
                         public void onAuthenticationSucceeded(
                                 BiometricPrompt.AuthenticationResult result) {
-                            runOnUiThread(onSuccess);
+                            runOnUiThread(() -> {
+                                if (!isFinishing() && !isDestroyed()) {
+                                    onSuccess.run();
+                                }
+                            });
                         }
                         @Override
                         public void onAuthenticationError(int errorCode, CharSequence err) {
                             runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
                                 showToast("Biometrik gagal: " + err, false);
                                 onFallback.run();
                             });
@@ -1666,7 +1737,7 @@ public class MainActivity extends Activity {
             return;
         }
         Tab t = current();
-        if (t == null || t.isHome || t.webView.getUrl() == null) {
+        if (t == null || t.isHome || t.webView == null || t.webView.getUrl() == null) {
             showToast("Buka halaman dulu untuk di-bookmark", false);
             return;
         }
@@ -1767,7 +1838,7 @@ public class MainActivity extends Activity {
                 label.setLayoutParams(new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 label.setOnClickListener(v -> {
-                    dialogHolder[0].dismiss();
+                    dismissQuietly(dialogHolder[0]);
                     navigate(url);
                 });
                 View delete = iconToolButton("close", colSubText);
@@ -1862,7 +1933,8 @@ public class MainActivity extends Activity {
         }
         for (Tab t : tabs) {
             String url = t.currentUrl != null ? t.currentUrl
-                    : (t.pendingUrl != null ? t.pendingUrl : t.webView.getUrl());
+                    : (t.pendingUrl != null ? t.pendingUrl
+                    : (t.webView != null ? t.webView.getUrl() : null));
             String host = hostOf(url == null ? "" : url);
             if (hostMatchesDomain(host, domain)) hosts.add(host);
         }
@@ -1896,7 +1968,7 @@ public class MainActivity extends Activity {
                 showToast("Domain tidak valid, contoh: situs.com", false);
                 return;
             }
-            holder[0].dismiss();
+            dismissQuietly(holder[0]);
             showEraseSiteConfirm(domain);
         });
         box.addView(useManual);
@@ -1927,7 +1999,7 @@ public class MainActivity extends Activity {
                 row.setTextColor(colText);
                 row.setPadding(dp(8), dp(11), dp(8), dp(11));
                 row.setOnClickListener(v -> {
-                    holder[0].dismiss();
+                    dismissQuietly(holder[0]);
                     showEraseSiteConfirm(domain);
                 });
                 box.addView(row);
@@ -1957,7 +2029,8 @@ public class MainActivity extends Activity {
         int tabCount = 0;
         for (Tab t : tabs) {
             String url = t.currentUrl != null ? t.currentUrl
-                    : (t.pendingUrl != null ? t.pendingUrl : t.webView.getUrl());
+                    : (t.pendingUrl != null ? t.pendingUrl
+                    : (t.webView != null ? t.webView.getUrl() : null));
             if (!t.isHome && urlMatchesDomain(url, domain)) tabCount++;
         }
         LinearLayout box = new LinearLayout(this);
@@ -2035,7 +2108,8 @@ public class MainActivity extends Activity {
             for (int i = tabs.size() - 1; i >= 0; i--) {
                 Tab t = tabs.get(i);
                 String url = t.currentUrl != null ? t.currentUrl
-                        : (t.pendingUrl != null ? t.pendingUrl : t.webView.getUrl());
+                        : (t.pendingUrl != null ? t.pendingUrl
+                        : (t.webView != null ? t.webView.getUrl() : null));
                 if (!t.isHome && urlMatchesDomain(url, domain)) {
                     if (i == currentTab) activeRemoved = true;
                     tabs.remove(i);
@@ -2268,19 +2342,37 @@ public class MainActivity extends Activity {
                 // Pulihkan tab ini dengan WebView baru dan muat ulang URL-nya.
                 final String url = tab.currentUrl != null ? tab.currentUrl
                         : view.getUrl();
-                try {
-                    if (view.getParent() != null) {
-                        ((ViewGroup) view.getParent()).removeView(view);
-                    }
-                    view.destroy();
-                } catch (Exception ignored) { }
-                tab.webView = createWebView(tab);
+                destroyWebView(view);
+                if (tab.webView == view) tab.webView = null;
                 tab.pendingUrl = (url != null && url.startsWith("https://"))
                         ? url : null;
+                CrashLog.recordEvent("renderer-gone",
+                        "RenderProcessGone didCrash="
+                                + (detail != null && detail.didCrash()));
+                if (isFinishing() || isDestroyed()) return true;
+                // Pemutus loop: renderer mati berulang dalam semenit
+                // jangan dimuat ulang terus (crash loop + panas). Tab
+                // dibiarkan beku dengan URL tersimpan; pengguna bisa
+                // memuat ulang manual dari menu.
+                long now = System.currentTimeMillis();
+                if (now - lastRendererGoneMs > 60000L) rendererGoneCount = 0;
+                lastRendererGoneMs = now;
+                rendererGoneCount++;
                 if (tab == current()) {
-                    int idx = tabs.indexOf(tab);
-                    if (idx >= 0) switchToTab(idx);
-                    showToast("Halaman dipulihkan setelah gangguan", true);
+                    if (rendererGoneCount >= 3) {
+                        hidePageLoader();
+                        if (homeScroll != null) {
+                            homeScroll.setVisibility(View.VISIBLE);
+                        }
+                        showToast("Halaman ini berulang kali gagal dimuat; "
+                                + "tab dibekukan, coba Muat ulang nanti", true);
+                    } else {
+                        int idx = tabs.indexOf(tab);
+                        if (idx >= 0) switchToTab(idx);
+                        showToast("Halaman dipulihkan setelah gangguan", true);
+                    }
+                } else {
+                    freezeExcessTabs();
                 }
                 return true;
             }
@@ -2326,12 +2418,19 @@ public class MainActivity extends Activity {
             @Override
             public boolean onShowFileChooser(WebView webView,
                     ValueCallback<Uri[]> callback, FileChooserParams params) {
-                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                if (filePathCallback != null) {
+                    try { filePathCallback.onReceiveValue(null); }
+                    catch (Exception ignored) { }
+                }
                 filePathCallback = callback;
-                Intent intent = params.createIntent();
                 try {
+                    Intent intent = params.createIntent();
                     startActivityForResult(intent, REQ_FILE_CHOOSER);
                 } catch (Exception e) {
+                    // Callback WAJIB dipanggil null agar halaman tidak
+                    // menggantung menunggu berkas selamanya.
+                    try { callback.onReceiveValue(null); }
+                    catch (Exception ignored) { }
                     filePathCallback = null;
                     showToast("Tidak ada aplikasi pemilih berkas", false);
                     return false;
@@ -2409,6 +2508,7 @@ public class MainActivity extends Activity {
 
     private void applyDesktopUa(Tab tab, String url) {
         ensureWebView(tab);
+        if (tab == null || tab.webView == null) return;
         boolean desktop = isDesktopDomain(hostOf(url));
         tab.desktopApplied = desktop;
         tab.webView.getSettings().setUserAgentString(desktop ? DESKTOP_UA : null);
@@ -2437,7 +2537,7 @@ public class MainActivity extends Activity {
         showToast(found ? "Mode desktop mati untuk " + host
                 : "Mode desktop aktif untuk " + host, false);
         ensureTabRunning(t);
-        t.webView.reload();
+        if (t.webView != null) t.webView.reload();
     }
 
     // ---------- Peringatan phishing (heuristik lokal) ----------
@@ -2541,15 +2641,27 @@ public class MainActivity extends Activity {
     }
 
     private void loadUrlInTab(Tab tab, String url) {
+        if (tab == null || url == null) return;
         tab.isHome = false;
-        if (tab == current()) homeScroll.setVisibility(View.GONE);
+        if (tab == current() && homeScroll != null) {
+            homeScroll.setVisibility(View.GONE);
+        }
+        ensureWebView(tab);
+        if (tab.webView == null) {
+            // WebView gagal dibuat (penyedia WebView bermasalah): simpan
+            // URL sebagai pending, jangan crash.
+            tab.pendingUrl = url;
+            tab.currentUrl = url;
+            showToast("Mesin halaman web tidak tersedia saat ini", true);
+            return;
+        }
         ensureTabRunning(tab);
         applyDesktopUa(tab, url);
+        if (tab.webView == null) return;
         tab.webView.getSettings().setJavaScriptEnabled(
                 !isJsDisabledDomain(hostOf(url)));
         tab.currentUrl = url;
         tab.pendingUrl = null;
-        ensureWebView(tab);
         tab.webView.loadUrl(url);
         if (tab == current() && !addressBar.hasFocus()) addressBar.setText(displayUrl(url));
         saveTabsSoon();
@@ -2558,9 +2670,14 @@ public class MainActivity extends Activity {
     private boolean handleUrl(WebView view, String url) {
         if (url == null) return true;
         String lower = url.toLowerCase(Locale.US);
-        Tab tab = current();
+        // Tab pemilik WebView ini (bukan selalu tab aktif): navigasi
+        // tab latar tidak boleh memakai gerbang/tab aktif.
+        Tab tab = null;
+        for (Tab candidate : tabs) {
+            if (candidate.webView == view) { tab = candidate; break; }
+        }
         if (lower.startsWith("https://")) {
-            if (tab != null && tab.webView == view) {
+            if (tab != null) {
                 if (phishingGate(tab, url)) return true;
                 // Muat manual agar UA desktop per domain diterapkan dulu.
                 if (isDesktopDomain(hostOf(url)) != tab.desktopApplied) {
@@ -2615,6 +2732,9 @@ public class MainActivity extends Activity {
     }
 
     private void startDownload(String url, String userAgent, String mimeType, String fileName) {
+        // Nama berkas dari situs tidak boleh mengandung jalur.
+        fileName = new File(fileName == null ? "unduhan" : fileName).getName();
+        if (fileName.isEmpty()) fileName = "unduhan";
         try {
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
             req.setMimeType(mimeType);
@@ -2626,6 +2746,7 @@ public class MainActivity extends Activity {
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, fileName);
             DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm == null) throw new Exception("DownloadManager tidak tersedia");
             long downloadId = dm.enqueue(req);
             recordDownload(fileName, url, mimeType, downloadId);
             // Indikator SkewLoader di dalam aplikasi saat unduhan dimulai;
@@ -2755,24 +2876,36 @@ public class MainActivity extends Activity {
         t.lastUsedMs = System.currentTimeMillis();
         ensureWebView(t);
         webContainer.removeAllViews();
-        if (t.webView.getParent() != null) {
-            ((ViewGroup) t.webView.getParent()).removeView(t.webView);
+        if (t.webView != null) {
+            if (t.webView.getParent() != null) {
+                ((ViewGroup) t.webView.getParent()).removeView(t.webView);
+            }
+            webContainer.addView(t.webView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        webContainer.addView(t.webView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        homeScroll.setVisibility(t.isHome ? View.VISIBLE : View.GONE);
+        // Mode aman: tab pulihan tidak dimuat otomatis; halaman awal
+        // ditampilkan dan URL pending dipertahankan sampai pengguna
+        // sendiri memuat ulang/membuka tab itu.
+        boolean holdPending = safeMode && !t.isHome && t.pendingUrl != null;
+        homeScroll.setVisibility(t.isHome || holdPending || t.webView == null
+                ? View.VISIBLE : View.GONE);
         try {
-            if (t.isHome) t.webView.onPause();
-            else { t.webView.resumeTimers(); t.webView.onResume(); }
+            if (t.webView != null) {
+                if (t.isHome || holdPending) t.webView.onPause();
+                else { t.webView.resumeTimers(); t.webView.onResume(); }
+            }
         } catch (Exception ignored) { }
         hidePageLoader();
-        if (!t.isHome && t.pendingUrl != null) {
+        if (!t.isHome && t.pendingUrl != null && !holdPending
+                && t.webView != null) {
             String pending = t.pendingUrl;
             t.pendingUrl = null;
             applyDesktopUa(t, pending);
-            t.webView.loadUrl(pending);
+            if (t.webView != null) t.webView.loadUrl(pending);
         }
-        String url = t.currentUrl != null ? t.currentUrl : t.webView.getUrl();
+        String url = t.currentUrl != null ? t.currentUrl
+                : (t.webView != null ? t.webView.getUrl() : t.pendingUrl);
         addressBar.setText(t.isHome || url == null ? "" : displayUrl(url));
         tabsButton.setText(String.valueOf(tabs.size()));
         freezeExcessTabs();
@@ -2781,7 +2914,16 @@ public class MainActivity extends Activity {
 
     /** Buat WebView tab bila sedang beku (webView == null). */
     private void ensureWebView(Tab tab) {
-        if (tab != null && tab.webView == null) tab.webView = createWebView(tab);
+        if (tab == null || tab.webView != null) return;
+        try {
+            tab.webView = createWebView(tab);
+        } catch (Throwable e) {
+            // Penyedia WebView hilang/bermasalah di perangkat: jangan
+            // force close; tab tetap ada dengan URL pending-nya.
+            tab.webView = null;
+            CrashLog.recordEvent("webview-create-failed",
+                    e.getClass().getName());
+        }
     }
 
     /**
@@ -2919,6 +3061,8 @@ public class MainActivity extends Activity {
             }
             wv.setWebViewClient(null);
             wv.setWebChromeClient(null);
+            wv.setDownloadListener(null);
+            wv.setFindListener(null);
             wv.destroy();
         } catch (Exception ignored) { }
     }
@@ -2931,7 +3075,6 @@ public class MainActivity extends Activity {
             while (closedTabs.size() > 10) closedTabs.remove(closedTabs.size() - 1);
         }
         Tab t = tabs.remove(index);
-        saveTabs();
         destroyWebView(t.webView);
         if (tabs.isEmpty()) {
             currentTab = -1;
@@ -2996,7 +3139,7 @@ public class MainActivity extends Activity {
             head.addView(title);
             View close = iconToolButton("close", colSubText);
             close.setOnClickListener(v -> {
-                holder[0].dismiss();
+                dismissQuietly(holder[0]);
                 closeTab(index);
             });
             head.addView(close);
@@ -3027,10 +3170,10 @@ public class MainActivity extends Activity {
             }
             card.setOnClickListener(v -> {
                 switchToTab(index);
-                holder[0].dismiss();
+                dismissQuietly(holder[0]);
             });
             card.setOnLongClickListener(v -> {
-                holder[0].dismiss();
+                dismissQuietly(holder[0]);
                 showTabGroupPicker(index);
                 return true;
             });
@@ -3056,7 +3199,7 @@ public class MainActivity extends Activity {
         addLp.setMargins(dp(5), dp(10), dp(5), dp(5));
         addBtn.setLayoutParams(addLp);
         addBtn.setOnClickListener(v -> {
-            holder[0].dismiss();
+            dismissQuietly(holder[0]);
             newTab(true);
         });
         grid.addView(addBtn);
@@ -3130,8 +3273,10 @@ public class MainActivity extends Activity {
                 android.R.style.Theme_Material_NoActionBar);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(new ElegantBackground(darkTheme,
-                getResources().getDisplayMetrics().density, 30f));
+        panel.setBackground(safeMode
+                ? roundedBg(colSheet, 30, colCardStroke)
+                : new ElegantBackground(darkTheme,
+                        getResources().getDisplayMetrics().density, 30f));
         panel.setElevation(dp(12));
         panel.setPadding(0, dp(10), 0, dp(18));
 
@@ -3270,14 +3415,31 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Muat ulang tab aktif; di mode aman memuat URL pending tab itu. */
+    private void reloadCurrent() {
+        Tab t = current();
+        if (t == null || t.isHome) return;
+        if (t.pendingUrl != null) {
+            String pending = t.pendingUrl;
+            t.pendingUrl = null;
+            if (homeScroll != null) homeScroll.setVisibility(View.GONE);
+            loadUrlInTab(t, pending);
+            return;
+        }
+        ensureWebView(t);
+        if (t.webView == null) return;
+        ensureTabRunning(t);
+        t.webView.reload();
+    }
+
     private void onMenuLabel(String label) {
         Tab t = current();
         String key = label.replace(" \u2713", "");
         int paren = key.indexOf(" (");
         if (paren > 0 && !key.startsWith("Ganti profil")) key = key.substring(0, paren);
         switch (key) {
-            case "Muat ulang": if (t != null && !t.isHome) { ensureTabRunning(t); t.webView.reload(); } break;
-            case "Maju": if (t != null && t.webView.canGoForward()) t.webView.goForward(); break;
+            case "Muat ulang": reloadCurrent(); break;
+            case "Maju": if (t != null && t.webView != null && t.webView.canGoForward()) t.webView.goForward(); break;
             case "Tab baru": newTab(true); break;
             case "Tab samaran baru": openIncognito(); break;
             case "Akhiri sesi samaran": endIncognitoSession(); break;
@@ -3310,7 +3472,10 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean(KEY_BLOCK_TRACKERS, now).apply();
                 showToast(now ? "Blokir pelacak & iklan aktif"
                         : "Blokir pelacak & iklan mati", false);
-                if (t != null && !t.isHome) { ensureTabRunning(t); t.webView.reload(); }
+                if (t != null && !t.isHome && t.webView != null) {
+                    ensureTabRunning(t);
+                    t.webView.reload();
+                }
                 break;
             }
             case "Cek update": checkUpdate(true); break;
@@ -3436,7 +3601,7 @@ public class MainActivity extends Activity {
         navigate(text);
         hideKeyboard();
         Tab t = current();
-        if (t != null) t.webView.requestFocus();
+        if (t != null && t.webView != null) t.webView.requestFocus();
     }
 
     private void cancelOmniboxEdit() {
@@ -3555,13 +3720,13 @@ public class MainActivity extends Activity {
         View prev = iconToolButton("chevron-up", colText);
         prev.setOnClickListener(v -> {
             Tab t = current();
-            if (t != null) t.webView.findNext(false);
+            if (t != null && t.webView != null) t.webView.findNext(false);
         });
         bar.addView(prev);
         View next = iconToolButton("chevron-down", colText);
         next.setOnClickListener(v -> {
             Tab t = current();
-            if (t != null) t.webView.findNext(true);
+            if (t != null && t.webView != null) t.webView.findNext(true);
         });
         bar.addView(next);
         View close = iconToolButton("close", colText);
@@ -3571,7 +3736,7 @@ public class MainActivity extends Activity {
             public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
             public void onTextChanged(CharSequence c, int a, int b, int d) {
                 Tab t = current();
-                if (t == null || t.isHome) return;
+                if (t == null || t.isHome || t.webView == null) return;
                 String q = c.toString();
                 if (q.isEmpty()) {
                     t.webView.clearMatches();
@@ -3584,7 +3749,7 @@ public class MainActivity extends Activity {
         });
         findInput.setOnEditorActionListener((v, actionId, event) -> {
             Tab t = current();
-            if (t != null) t.webView.findNext(true);
+            if (t != null && t.webView != null) t.webView.findNext(true);
             return true;
         });
         return bar;
@@ -3599,13 +3764,13 @@ public class MainActivity extends Activity {
         findBar.setVisibility(View.VISIBLE);
         focusOmnibox(findInput);
         String q = findInput.getText().toString();
-        if (!q.isEmpty()) t.webView.findAllAsync(q);
+        if (!q.isEmpty() && t.webView != null) t.webView.findAllAsync(q);
     }
 
     private void closeFindBar() {
         findBar.setVisibility(View.GONE);
         Tab t = current();
-        if (t != null) t.webView.clearMatches();
+        if (t != null && t.webView != null) t.webView.clearMatches();
         hideKeyboard();
         findInput.clearFocus();
     }
@@ -3753,7 +3918,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 saveJsonArray(KEY_DOWNLOADS, next);
-                holder[0].dismiss();
+                dismissQuietly(holder[0]);
                 showToast("Dihapus dari daftar unduhan", false);
             });
             row.addView(label);
@@ -3904,7 +4069,7 @@ public class MainActivity extends Activity {
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             label.setOnClickListener(v -> {
                 markReadingRead(index);
-                holder[0].dismiss();
+                dismissQuietly(holder[0]);
                 navigate(url);
             });
             View delete = iconToolButton("close", colSubText);
@@ -3917,7 +4082,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 saveJsonArray(KEY_READING, next);
-                holder[0].dismiss();
+                dismissQuietly(holder[0]);
                 showToast("Dihapus dari daftar bacaan", false);
             });
             row.addView(label);
@@ -3955,6 +4120,7 @@ public class MainActivity extends Activity {
                 "Pengingat bersihkan cookies"
                         + (prefs.getBoolean(KEY_COOKIE_REMINDER, true) ? " ✓" : ""),
                 "URL manifest update",
+                "Laporan crash terakhir",
                 "Tentang aplikasi",
         };
         dialog().setTitle("Pengaturan")
@@ -3977,8 +4143,56 @@ public class MainActivity extends Activity {
                             break;
                         }
                         case 6: showManifestUrlSetting(); break;
-                        case 7: showAbout(); break;
+                        case 7: showCrashReport(); break;
+                        case 8: showAbout(); break;
                     }
+                })
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
+    /** Lihat/bagikan/hapus laporan crash lokal terakhir. */
+    private void showCrashReport() {
+        final String report = CrashLog.latestReport(this);
+        if (report == null || report.trim().isEmpty()) {
+            dialog().setTitle("Laporan crash terakhir")
+                    .setMessage("Belum ada laporan crash tersimpan di "
+                            + "perangkat ini. Bila aplikasi menutup sendiri "
+                            + "lagi, laporan ringkasnya akan muncul di sini "
+                            + "tanpa URL, token, atau data pribadi.")
+                    .setPositiveButton("Mengerti", null)
+                    .show();
+            return;
+        }
+        TextView body = new TextView(this);
+        body.setText(report);
+        body.setTextSize(12.5f);
+        body.setTypeface(Typeface.MONOSPACE);
+        body.setTextColor(colText);
+        body.setTextIsSelectable(true);
+        body.setPadding(dp(18), dp(14), dp(18), dp(14));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        int count = CrashLog.reportCount(this);
+        dialog().setTitle("Laporan crash terakhir"
+                        + (count > 1 ? " (" + count + " tersimpan)" : ""))
+                .setView(scroll)
+                .setPositiveButton("Bagikan", (d, w) -> {
+                    Intent intent = new Intent(Intent.ACTION_SEND);
+                    intent.setType("text/plain");
+                    intent.putExtra(Intent.EXTRA_SUBJECT,
+                            "Laporan crash Estte Browser");
+                    intent.putExtra(Intent.EXTRA_TEXT, report);
+                    try {
+                        startActivity(Intent.createChooser(intent,
+                                "Bagikan laporan crash"));
+                    } catch (Exception e) {
+                        showToast("Tidak ada aplikasi untuk berbagi", false);
+                    }
+                })
+                .setNeutralButton("Hapus laporan", (d, w) -> {
+                    CrashLog.clearReports(this);
+                    showToast("Laporan crash dihapus", false);
                 })
                 .setNegativeButton("Tutup", null)
                 .show();
@@ -4131,7 +4345,7 @@ public class MainActivity extends Activity {
                             showToast(disabled
                                     ? "JavaScript mati untuk " + host
                                     : "JavaScript aktif untuk " + host, false);
-                            if (t != null) {
+                            if (t != null && t.webView != null) {
                                 t.webView.getSettings().setJavaScriptEnabled(!disabled);
                                 ensureTabRunning(t);
                                 t.webView.reload();
@@ -4212,7 +4426,7 @@ public class MainActivity extends Activity {
 
     private void readerMode() {
         Tab t = current();
-        if (t == null || t.isHome) {
+        if (t == null || t.isHome || t.webView == null) {
             showToast("Buka halaman dulu untuk mode baca", false);
             return;
         }
@@ -4797,7 +5011,8 @@ public class MainActivity extends Activity {
                     results = new Uri[]{data.getData()};
                 }
             }
-            filePathCallback.onReceiveValue(results);
+            try { filePathCallback.onReceiveValue(results); }
+            catch (Exception ignored) { }
             filePathCallback = null;
         }
     }
@@ -4813,7 +5028,7 @@ public class MainActivity extends Activity {
             return;
         }
         Tab t = current();
-        if (t != null && !t.isHome && t.webView.canGoBack()) {
+        if (t != null && !t.isHome && t.webView != null && t.webView != null && t.webView.canGoBack()) {
             t.webView.goBack();
         } else if (tabs.size() > 1) {
             closeTab(currentTab);
@@ -4832,7 +5047,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        powerSaver = isPowerSaverNow();
+        powerSaver = safeMode || isPowerSaverNow();
         if (pageLoader != null) pageLoader.setPowerSaver(powerSaver);
         try {
             // HANYA tab aktif yang dilanjutkan. Dulu resumeTimers()
@@ -4902,14 +5117,14 @@ public class MainActivity extends Activity {
                     if (t != null && !t.isHome && gestureDownY > toolbarBottom) {
                         if (gestureDownX < dp(24) && dx > dp(80)
                                 && Math.abs(dx) > Math.abs(dy) * 1.6f
-                                && t.webView.canGoBack()) {
+                                && t.webView != null && t.webView.canGoBack()) {
                             gestureFired = true;
                             t.webView.goBack();
                             return true;
                         }
                         if (gestureDownX > w - dp(24) && dx < -dp(80)
                                 && Math.abs(dx) > Math.abs(dy) * 1.6f
-                                && t.webView.canGoForward()) {
+                                && t.webView != null && t.webView.canGoForward()) {
                             gestureFired = true;
                             t.webView.goForward();
                             return true;
@@ -4917,15 +5132,14 @@ public class MainActivity extends Activity {
                         if (!pageLoading && dy > dp(110)
                                 && Math.abs(dy) > Math.abs(dx) * 1.6f
                                 && gestureDownY < toolbarBottom + dp(140)
-                                && t.webView.getScrollY() <= 0) {
+                                && t.webView != null && t.webView.getScrollY() <= 0) {
                             // Pull-to-refresh: hanya tarikan sungguhan dari
                             // dekat atas saat halaman tidak sedang dimuat,
                             // agar tidak terpicu saat scroll/mengetik dan
                             // tidak menumpuk indikator kedua.
                             gestureFired = true;
-                            ensureTabRunning(t);
                             showTransientLoader();
-                            t.webView.reload();
+                            reloadCurrent();
                             return true;
                         }
                     }

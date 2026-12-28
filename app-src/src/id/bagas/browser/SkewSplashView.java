@@ -82,7 +82,7 @@ public class SkewSplashView extends View {
                     out.setPixels(px, 0, w, 0, 0, w, h);
                     logo = out;
                 }
-            } catch (Exception ignored) { }
+            } catch (Throwable ignored) { }
         }
         return logo;
     }
@@ -113,7 +113,8 @@ public class SkewSplashView extends View {
     protected void onDetachedFromWindow() {
         running = false;
         loader.stop();
-        if (logo != null && !logo.isRecycled()) logo.recycle();
+        // Logo tidak di-recycle manual: frame terakhir mungkin masih
+        // memakai bitmapnya di GPU; biarkan GC yang membersihkan.
         logo = null;
         super.onDetachedFromWindow();
     }

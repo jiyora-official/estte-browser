@@ -2,8 +2,49 @@
 
 Browser Android umum yang sederhana dan aman — untuk pencarian apa saja,
 dengan pintasan umum Google, YouTube, Wikipedia, dan Berita.
-Nama paket: `id.bagas.browser`, versi **2.3** (versionCode 14),
+Nama paket: `id.bagas.browser`, versi **2.4** (versionCode 15),
 Android 9.0 (API 28) ke atas.
+
+## Rincian update v2.4 — audit crash, pencatat crash & mode aman
+
+Pengguna masih melaporkan force close setelah v2.3. Audit ulang jalur
+crash menemukan dan memperbaiki:
+
+- **Suffix direktori data WebView dipasang ulang**: proses profil
+  tetap hidup setelah pindah profil, dan activity dibuat ulang saat
+  recreate tema. `WebView.setDataDirectorySuffix` hanya boleh
+  dipanggil sekali per proses; panggilan kedua melempar
+  `IllegalStateException` — force close saat kembali ke profil
+  2-10/samaran atau mengganti tema di profil itu. Kini dijaga
+  penanda per proses + try/catch.
+- **Renderer WebView mati berulang**: kini ada pemutus loop (3 kali
+  dalam semenit tab dibekukan, tidak dimuat ulang terus), tidak
+  membuat WebView baru setelah activity selesai, dan kejadiannya
+  dicatat untuk diagnosis.
+- **WebView gagal dibuat** (penyedia WebView bermasalah) tidak lagi
+  force close; tab tetap ada dengan URL tersimpan.
+- **Pindah profil/samaran** hanya menutup profil lama bila profil
+  tujuan berhasil dibuka; callback biometrik dijaga dari activity
+  yang sudah selesai; dialog holder null-safe; seluruh akses
+  `tab.webView` dijaga null (menu, tombol kembali, gestur, cari di
+  halaman, mode baca, setelan situs, bookmark, hapus jejak).
+- **Bitmap background/logo tidak lagi di-recycle manual** (frame GPU
+  terakhir bisa masih memakainya) dan alokasi background punya pagar
+  OutOfMemoryError (latar polos, bukan crash).
+- File chooser selalu menyelesaikan callback-nya; nama berkas
+  unduhan disanitasi; navigasi tab latar memakai tab pemiliknya.
+- **Pencatat crash lokal**: laporan ringkas (waktu, versi, profil,
+  thread, model perangkat, stack trace terbatas) disimpan di
+  penyimpanan internal, maksimal 5 laporan, tanpa URL/token/data
+  pribadi. Lihat/bagikan/hapus lewat **Pengaturan -> Laporan crash
+  terakhir**; kirim isinya ke chat untuk diagnosis bila masih
+  force close.
+- **Mode aman pemulihan**: dua crash dalam 10 menit membuat
+  pembukaan berikutnya mematikan animasi/background, tab tersimpan
+  tidak dimuat otomatis (tetap tersimpan, muat manual lewat Muat
+  ulang), dan hanya tab aktif yang hidup, dengan pemberitahuan dan
+  jalan pintas Cek update/Lihat laporan.
+- Fitur, tampilan v2.3, keamanan, dan izin tidak berubah.
 
 ## Rincian update v2.3 — hemat daya agresif & saran aman
 
