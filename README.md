@@ -4,8 +4,18 @@
 
 Browser Android umum yang sederhana dan aman — untuk pencarian apa saja,
 dengan pintasan umum Google, YouTube, Wikipedia, dan Berita.
-Nama paket: `id.bagas.browser`, versi **1.6** (versionCode 7),
+Nama paket: `id.bagas.browser`, versi **1.7** (versionCode 8),
 Android 9.0 (API 28) ke atas.
+
+## Rincian update v1.7 — update otomatis dari GitHub
+
+- URL manifest update bawaan kini terisi
+  `https://raw.githubusercontent.com/jiyora-official/estte-browser/main/update.json`,
+  jadi popup update otomatis aktif tanpa perlu mengisi apa pun.
+  URL-nya tetap bisa diganti atau dikosongkan (menonaktifkan cek
+  otomatis) lewat menu ⋮ → URL manifest update.
+- Repository publik: https://github.com/jiyora-official/estte-browser
+  — APK rilis tersedia di halaman Releases repository tersebut.
 
 ## Rincian update v1.6 — perbaikan bilah alamat + fitur ala Chrome
 

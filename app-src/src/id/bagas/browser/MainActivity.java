@@ -105,6 +105,8 @@ public class MainActivity extends Activity {
     private static final String KEY_BOOKMARKS = "bookmarks";
     private static final String KEY_HISTORY = "history";
     private static final String KEY_MANIFEST_URL = "update_manifest_url";
+    private static final String DEFAULT_MANIFEST_URL =
+            "https://raw.githubusercontent.com/jiyora-official/estte-browser/main/update.json";
     private static final String KEY_SKIPPED_VERSION = "update_skipped_version";
     private static final String KEY_LAST_UPDATE_CHECK = "update_last_check";
     private static final long UPDATE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L;
@@ -3774,12 +3776,17 @@ public class MainActivity extends Activity {
 
     // ---------- Update dengan popup ----------
 
+    private String manifestUrl() {
+        if (!prefs.contains(KEY_MANIFEST_URL)) return DEFAULT_MANIFEST_URL;
+        return prefs.getString(KEY_MANIFEST_URL, "").trim();
+    }
+
     private void showManifestUrlSetting() {
         final EditText input = new EditText(this);
         input.setHint("https://contoh.com/update.json");
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        input.setText(prefs.getString(KEY_MANIFEST_URL, ""));
+        input.setText(manifestUrl());
         input.setSelectAllOnFocus(true);
         LinearLayout wrap = new LinearLayout(this);
         wrap.setPadding(dp(20), dp(8), dp(20), 0);
@@ -3787,9 +3794,9 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         dialog()
                 .setTitle("URL manifest update")
-                .setMessage("Popup update aktif setelah berkas manifest JSON dan APK "
-                        + "di-hosting di URL HTTPS tetap, lalu URL manifest-nya "
-                        + "dimasukkan di sini sekali. Kosongkan untuk menonaktifkan "
+                .setMessage("Secara bawaan aplikasi memeriksa update dari "
+                        + "repository GitHub Estte Browser. URL di sini boleh "
+                        + "diganti bila perlu. Kosongkan untuk menonaktifkan "
                         + "cek update otomatis.")
                 .setView(wrap)
                 .setPositiveButton("Simpan", (d, w) -> {
@@ -3812,7 +3819,7 @@ public class MainActivity extends Activity {
     }
 
     private void maybeAutoCheckUpdate() {
-        String url = prefs.getString(KEY_MANIFEST_URL, "").trim();
+        String url = manifestUrl();
         if (url.isEmpty()) return;
         long last = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L);
         if (System.currentTimeMillis() - last < UPDATE_CHECK_INTERVAL_MS) return;
@@ -3820,7 +3827,7 @@ public class MainActivity extends Activity {
     }
 
     private void checkUpdate(final boolean manual) {
-        final String manifestUrl = prefs.getString(KEY_MANIFEST_URL, "").trim();
+        final String manifestUrl = manifestUrl();
         if (manifestUrl.isEmpty()) {
             if (manual) {
                 Toast.makeText(this,
