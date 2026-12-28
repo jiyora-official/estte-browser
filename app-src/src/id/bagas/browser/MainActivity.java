@@ -180,7 +180,7 @@ public class MainActivity extends Activity {
                     toastView = null;
                 }).start();
     };
-    private int[] colToolbar, colBatik;
+    private int[] colToolbar;
 
     /** Nomor profil akun (1-5). Profil 1 = proses utama, data lama v1.0/v1.1. */
     protected int profileIndex() { return 1; }
@@ -227,7 +227,7 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(darkTheme ? Color.rgb(24, 22, 34) : Color.WHITE);
+        root.setBackgroundColor(darkTheme ? Color.rgb(24, 25, 30) : Color.WHITE);
 
         // Toolbar ramping ala Chrome: profil | pil alamat | jumlah tab | menu.
         LinearLayout toolbar = new LinearLayout(this);
@@ -406,7 +406,7 @@ public class MainActivity extends Activity {
         maybeShowPinLock();
     }
 
-    // ---------- Tema terang/gelap batik ----------
+    // ---------- Tema terang/gelap elegan ----------
 
     private void applyThemePalette() {
         String mode = prefs.getString(KEY_THEME, "system");
@@ -414,29 +414,25 @@ public class MainActivity extends Activity {
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         darkTheme = "dark".equals(mode) || ("system".equals(mode) && systemDark);
         if (darkTheme) {
-            colText = Color.rgb(238, 234, 246);
-            colSubText = Color.rgb(196, 186, 210);
-            colCard = Color.argb(235, 44, 40, 62);
-            colCardStroke = Color.argb(110, 196, 164, 110);
-            colFieldBg = Color.argb(245, 52, 48, 72);
-            colSheet = Color.rgb(38, 34, 54);
+            colText = Color.rgb(240, 241, 244);
+            colSubText = Color.rgb(178, 184, 196);
+            colCard = Color.argb(238, 38, 40, 46);
+            colCardStroke = Color.argb(90, 190, 198, 214);
+            colFieldBg = Color.argb(248, 44, 46, 52);
+            colSheet = Color.rgb(30, 31, 36);
             colDanger = Color.rgb(255, 138, 128);
-            colRipple = Color.argb(46, 220, 205, 255);
-            colToolbar = new int[]{Color.rgb(46, 38, 58), Color.rgb(34, 36, 64)};
-            colBatik = new int[]{Color.rgb(40, 34, 54), Color.rgb(52, 42, 56),
-                    Color.rgb(30, 34, 62)};
+            colRipple = Color.argb(42, 210, 218, 232);
+            colToolbar = new int[]{Color.rgb(34, 35, 40), Color.rgb(27, 28, 33)};
         } else {
-            colText = Color.rgb(33, 33, 33);
-            colSubText = Color.rgb(84, 64, 48);
-            colCard = Color.argb(228, 255, 252, 246);
-            colCardStroke = Color.argb(70, 121, 85, 52);
-            colFieldBg = Color.argb(242, 255, 255, 255);
-            colSheet = Color.rgb(255, 251, 243);
+            colText = Color.rgb(32, 34, 38);
+            colSubText = Color.rgb(102, 110, 122);
+            colCard = Color.argb(242, 255, 255, 255);
+            colCardStroke = Color.argb(72, 148, 158, 176);
+            colFieldBg = Color.argb(250, 255, 255, 255);
+            colSheet = Color.rgb(255, 255, 255);
             colDanger = Color.rgb(178, 44, 38);
-            colRipple = Color.argb(38, 121, 85, 52);
-            colToolbar = new int[]{Color.rgb(250, 243, 230), Color.rgb(232, 222, 240)};
-            colBatik = new int[]{Color.rgb(252, 246, 233), Color.rgb(244, 231, 211),
-                    Color.rgb(226, 224, 240)};
+            colRipple = Color.argb(34, 120, 132, 152);
+            colToolbar = new int[]{Color.rgb(255, 255, 255), Color.rgb(246, 247, 249)};
         }
     }
 
@@ -490,8 +486,8 @@ public class MainActivity extends Activity {
             if (w != null) {
                 GradientDrawable bg = new GradientDrawable(
                         GradientDrawable.Orientation.TL_BR,
-                        darkTheme ? new int[]{Color.rgb(44, 39, 62), Color.rgb(36, 34, 54)}
-                                : new int[]{Color.rgb(255, 253, 248), Color.rgb(250, 242, 230)});
+                        darkTheme ? new int[]{Color.rgb(38, 40, 46), Color.rgb(29, 30, 35)}
+                                : new int[]{Color.WHITE, Color.rgb(245, 246, 248)});
                 bg.setCornerRadius(dp(28));
                 bg.setStroke(dp(1), colCardStroke);
                 w.setBackgroundDrawable(bg);
@@ -641,7 +637,7 @@ public class MainActivity extends Activity {
     }
 
     private void showThemePicker() {
-        final String[] names = {"Terang", "Gelap (batik gelap)", "Ikuti sistem"};
+        final String[] names = {"Terang", "Gelap", "Ikuti sistem"};
         final String[] values = {"light", "dark", "system"};
         String cur = prefs.getString(KEY_THEME, "system");
         int checked = 2;
@@ -674,8 +670,8 @@ public class MainActivity extends Activity {
         FrameLayout logoCard = new FrameLayout(this);
         GradientDrawable logoBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                darkTheme ? new int[]{Color.rgb(58, 50, 82), Color.rgb(40, 42, 74)}
-                        : new int[]{Color.WHITE, Color.rgb(246, 236, 220)});
+                darkTheme ? new int[]{Color.rgb(48, 50, 57), Color.rgb(36, 37, 43)}
+                        : new int[]{Color.WHITE, Color.rgb(242, 243, 246)});
         logoBg.setCornerRadius(dp(30));
         logoBg.setStroke(dp(1), colCardStroke);
         logoCard.setBackground(logoBg);
@@ -782,7 +778,7 @@ public class MainActivity extends Activity {
         home.addView(hint);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(makeBatikBackground());
+        scroll.setBackground(makeElegantBackground());
         scroll.addView(home);
         return scroll;
     }
@@ -838,68 +834,15 @@ public class MainActivity extends Activity {
 
 
     /**
-     * Background batik gradasi original: motif kawung digambar sendiri
-     * dengan Canvas (bukan gambar dari internet), kontras/opasitas rendah,
-     * dilapisi gradasi krem ke cokelat muda dan indigo lembut agar teks
-     * di atasnya tetap nyaman dibaca. Hanya untuk UI aplikasi, bukan WebView.
+     * Latar elegan v2.0: putih bersih dengan gelombang lengkung abu
+     * sangat lembut di sudut kiri atas dan kanan bawah, garis lengkung
+     * tipis, dan titik halftone memudar di dua sudut lainnya — digambar
+     * programatis (ElegantBackground), bukan gambar. Dipakai halaman
+     * awal, pengalih tab, dan mode baca; WebView tetap bersih.
      */
-    private Drawable makeBatikBackground() {
-        GradientDrawable gradient = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, colBatik);
-
-        int tile = dp(120);
-        Bitmap bitmap = Bitmap.createBitmap(tile, tile, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(Math.max(1.5f, dp(1)));
-        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        fill.setStyle(Paint.Style.FILL);
-
-        // Motif kawung: empat kelopak elips bertemu di tengah ubin,
-        // digambar di empat sudut agar pola menyambung saat diulang.
-        int[] centers = {0, tile};
-        for (int cx : centers) {
-            for (int cy : centers) {
-                drawKawung(canvas, cx, cy, tile / 2f, stroke, fill);
-            }
-        }
-        drawKawung(canvas, tile / 2f, tile / 2f, tile / 2f, stroke, fill);
-
-        BitmapDrawable pattern = new BitmapDrawable(getResources(), bitmap);
-        pattern.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
-        pattern.setAlpha(255);
-        return new LayerDrawable(new Drawable[]{gradient, pattern});
-    }
-
-    private void drawKawung(Canvas canvas, float cx, float cy, float r,
-            Paint stroke, Paint fill) {
-        float petalW = r * 0.62f;
-        float petalH = r * 0.95f;
-        stroke.setColor(darkTheme ? Color.argb(52, 216, 178, 120) : Color.argb(34, 121, 72, 40));
-        // Kelopak atas, bawah, kiri, kanan
-        canvas.drawOval(new RectF(cx - petalW / 2, cy - petalH,
-                cx + petalW / 2, cy), stroke);
-        canvas.drawOval(new RectF(cx - petalW / 2, cy,
-                cx + petalW / 2, cy + petalH), stroke);
-        canvas.drawOval(new RectF(cx - petalH, cy - petalW / 2,
-                cx, cy + petalW / 2), stroke);
-        canvas.drawOval(new RectF(cx, cy - petalW / 2,
-                cx + petalH, cy + petalW / 2), stroke);
-        stroke.setColor(darkTheme ? Color.argb(46, 150, 160, 230) : Color.argb(26, 63, 72, 140));
-        canvas.drawOval(new RectF(cx - petalW / 3, cy - petalH * 0.72f,
-                cx + petalW / 3, cy - petalH * 0.08f), stroke);
-        canvas.drawOval(new RectF(cx - petalW / 3, cy + petalH * 0.08f,
-                cx + petalW / 3, cy + petalH * 0.72f), stroke);
-        // Titik tengah dan aksen kecil
-        fill.setColor(Color.argb(40, 146, 64, 32));
-        canvas.drawCircle(cx, cy, Math.max(2f, r * 0.055f), fill);
-        fill.setColor(Color.argb(30, 63, 72, 140));
-        float d = r * 0.52f;
-        canvas.drawCircle(cx - d, cy - d, Math.max(1.5f, r * 0.035f), fill);
-        canvas.drawCircle(cx + d, cy - d, Math.max(1.5f, r * 0.035f), fill);
-        canvas.drawCircle(cx - d, cy + d, Math.max(1.5f, r * 0.035f), fill);
-        canvas.drawCircle(cx + d, cy + d, Math.max(1.5f, r * 0.035f), fill);
+    private Drawable makeElegantBackground() {
+        return new ElegantBackground(darkTheme,
+                getResources().getDisplayMetrics().density);
     }
 
     private Button toolButton(String text) {
@@ -2776,7 +2719,7 @@ public class MainActivity extends Activity {
         grid.addView(addBtn);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(makeBatikBackground());
+        scroll.setBackground(makeElegantBackground());
         scroll.addView(grid);
         holder[0] = dialog().setTitle("Tab (" + tabs.size() + ") \u2014 "
                         + profileName(profileIndex()))
@@ -2844,20 +2787,15 @@ public class MainActivity extends Activity {
                 android.R.style.Theme_Material_NoActionBar);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable panelBg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                darkTheme ? new int[]{Color.rgb(46, 40, 66), Color.rgb(36, 34, 56)}
-                        : new int[]{Color.rgb(255, 253, 248), Color.rgb(249, 240, 226)});
-        panelBg.setCornerRadii(new float[]{dp(30), dp(30), dp(30), dp(30), 0, 0, 0, 0});
-        panelBg.setStroke(dp(1), colCardStroke);
-        panel.setBackground(panelBg);
+        panel.setBackground(new ElegantBackground(darkTheme,
+                getResources().getDisplayMetrics().density, 30f));
         panel.setElevation(dp(12));
         panel.setPadding(0, dp(10), 0, dp(18));
 
         // Pegangan geser.
         View handle = new View(this);
         GradientDrawable handleBg = roundedBg(
-                darkTheme ? Color.argb(120, 220, 210, 240) : Color.argb(90, 121, 85, 52),
+                darkTheme ? Color.argb(120, 200, 208, 224) : Color.argb(90, 148, 158, 176),
                 3, 0);
         handle.setBackground(handleBg);
         LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(dp(44), dp(5));
@@ -2923,8 +2861,8 @@ public class MainActivity extends Activity {
                             ? new int[]{Color.rgb(74, 44, 52), Color.rgb(62, 38, 48)}
                             : new int[]{Color.rgb(252, 232, 228), Color.rgb(248, 220, 214)})
                         : (darkTheme
-                            ? new int[]{Color.rgb(62, 54, 88), Color.rgb(48, 48, 80)}
-                            : new int[]{Color.rgb(250, 238, 218), Color.rgb(230, 230, 246)}));
+                            ? new int[]{Color.rgb(54, 57, 65), Color.rgb(43, 45, 52)}
+                            : new int[]{Color.rgb(244, 245, 248), Color.rgb(232, 235, 240)}));
             chipBg.setCornerRadius(dp(13));
             iconChip.setBackground(chipBg);
             IconView icon = new IconView(this, rowData[0],
@@ -3912,7 +3850,7 @@ public class MainActivity extends Activity {
             wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
             wrap.addView(body);
             ScrollView scroll = new ScrollView(this);
-            scroll.setBackground(makeBatikBackground());
+            scroll.setBackground(makeElegantBackground());
             scroll.addView(wrap);
             dialog().setTitle("Mode baca")
                     .setView(scroll)

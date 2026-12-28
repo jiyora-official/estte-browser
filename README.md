@@ -2,8 +2,28 @@
 
 Browser Android umum yang sederhana dan aman — untuk pencarian apa saja,
 dengan pintasan umum Google, YouTube, Wikipedia, dan Berita.
-Nama paket: `id.bagas.browser`, versi **1.9** (versionCode 10),
+Nama paket: `id.bagas.browser`, versi **2.0** (versionCode 11),
 Android 9.0 (API 28) ke atas.
+
+## Rincian update v2.0 — latar elegan putih bergelombang
+
+- **Background baru mengikuti referensi pengguna**: putih bersih
+  dengan gelombang lengkung abu-abu sangat lembut berlapis di sudut
+  kiri atas dan kanan bawah, garis lengkung tipis yang bersilangan,
+  dan pola titik-titik halftone memudar di sudut kanan atas dan kiri
+  bawah. Digambar programatis dengan Canvas (`ElegantBackground`),
+  bukan berkas gambar — gambar referensi tidak dibundel.
+- Latar baru dipakai di halaman awal/tab baru, layar pembuka,
+  pengalih tab, mode baca, dan panel menu bawah; dialog memakai
+  gradasi putih-abu muda yang selaras. Motif batik kawung tidak lagi
+  menjadi latar utama.
+- **Palet diselaraskan**: terang putih/abu netral dengan kartu putih
+  dan bayangan lembut, teks tetap kontras; mode gelap varian arang
+  dengan gelombang dan titik samar yang sama gayanya. Pilihan tema
+  kini Terang / Gelap / Ikuti sistem.
+- Identitas Estte tetap: logo, loading SkewLoader di semua
+  indikator, update mandiri format b64+sha256, multi-akun, fitur,
+  keamanan, dan izin tidak berubah.
 
 ## Rincian update v1.9 — update mandiri tanpa unggah manual
 
