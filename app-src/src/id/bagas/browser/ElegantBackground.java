@@ -54,7 +54,7 @@ public class ElegantBackground extends Drawable {
         canvas.restore();
     }
 
-    // Cache bitmap hasil render (maks 4 ukuran): menggambar gelombang +
+    // Cache bitmap hasil render (maks 3 ukuran, maks 1080px): menggambar gelombang +
     // ratusan titik halftone setiap frame sangat mahal. Satu entri saja
     // membuat halaman awal/menu/splash yang beda ukuran saling mengusir
     // cache dan render ulang terus; kini beberapa ukuran disimpan.
@@ -63,7 +63,7 @@ public class ElegantBackground extends Drawable {
                 @Override
                 protected boolean removeEldestEntry(
                         java.util.Map.Entry<String, Bitmap> eldest) {
-                    if (size() > 4) {
+                    if (size() > 3) {
                         Bitmap b = eldest.getValue();
                         if (b != null && !b.isRecycled()) b.recycle();
                         return true;
@@ -84,7 +84,7 @@ public class ElegantBackground extends Drawable {
         String key = iw + "x" + ih + (dark ? "d" : "l");
         Bitmap bmp = CACHE.get(key);
         if (bmp == null || bmp.isRecycled()) {
-            float scale = Math.min(1f, 1600f / Math.max(iw, ih));
+            float scale = Math.min(1f, 1080f / Math.max(iw, ih));
             int bw = Math.max(1, Math.round(iw * scale));
             int bh = Math.max(1, Math.round(ih * scale));
             bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);

@@ -1,9 +1,9 @@
 {
-  "versionCode": 13,
-  "versionName": "2.2",
+  "versionCode": 14,
+  "versionName": "2.3",
   "apkUrl": "https://raw.githubusercontent.com/jiyora-official/estte-browser/main/EstteBrowser.apk.b64",
   "encoding": "base64",
-  "sha256": "1a6c98297b56570c1adabbcd436debb64c012ed6fc3ab333cab0231b51683db6",
-  "changelog": "- Perbaikan dua bilah loading raksasa bertumpuk: kini hanya satu bilah SkewLoader ramping di bawah toolbar, tanpa teks Loading besar.\n- Perbaikan halaman kosong putih: tab aktif selalu dijalankan sebelum memuat halaman.\n- Audit detail seluruh kode: cache profil dan background, dialog dan biometrik lebih aman, batas ukuran manifest/unduhan update, dan kerja latar dikurangi.",
+  "sha256": "6b09043df9ef3a05143df7a55f0329230febf859e371c0500ed7ff0400304b4e",
+  "changelog": "- Perbaikan HP panas: tab latar dibekukan (maksimal 2 WebView hidup), timer hanya untuk tab aktif, profil lama ditutup saat pindah profil, dan mode hemat daya otomatis saat baterai rendah.\n- Panel saran tidak lagi muncul hanya karena bilah alamat diketuk; saran tampil setelah mengetik minimal 2 karakter dan tidak menutupi halaman.\n- URL sensitif disembunyikan: saran dan riwayat hanya menampilkan domain dan jalur pendek, URL berparameter token tidak dicatat atau disarankan.",
   "mandatory": false
 }

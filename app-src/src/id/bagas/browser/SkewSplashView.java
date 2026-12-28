@@ -21,7 +21,7 @@ import android.view.View;
 public class SkewSplashView extends View {
 
     private final boolean dark;
-    private final boolean animationsEnabled;
+    private boolean animationsEnabled;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final SkewLoaderView loader;
     private Bitmap logo;
@@ -46,6 +46,14 @@ public class SkewSplashView extends View {
         loader.setIndeterminate();
         setClickable(true);
         setContentDescription("Memuat Estte Browser");
+    }
+
+    public void setPowerSaver(boolean saver) {
+        if (saver) {
+            animationsEnabled = false;
+            loader.setPowerSaver(true);
+            running = false;
+        }
     }
 
     private float dp(float v) {

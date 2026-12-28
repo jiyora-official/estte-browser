@@ -46,7 +46,8 @@ public class SkewLoaderView extends View {
     private boolean running;
     private long lastFrameMs;
     private int lastPercent = -1;
-    private final boolean animationsEnabled;
+    private boolean animationsEnabled;
+    private boolean powerSaver;
 
     public SkewLoaderView(Context context) {
         super(context);
@@ -80,6 +81,14 @@ public class SkewLoaderView extends View {
         }
         return kalamTypeface;
     }
+
+    /** Mode hemat daya: animasi mati, tampilan statis. */
+    public void setPowerSaver(boolean saver) {
+        powerSaver = saver;
+        if (saver) { running = false; invalidate(); }
+    }
+
+    private boolean animOn() { return animationsEnabled && !powerSaver; }
 
     public void setDark(boolean dark) {
         this.dark = dark;
@@ -126,7 +135,7 @@ public class SkewLoaderView extends View {
         if (clamped == lastPercent && running) return;
         lastPercent = clamped;
         targetProgress = clamped / 100f;
-        if (!animationsEnabled) progress = targetProgress;
+        if (!animOn()) progress = targetProgress;
         start();
         invalidate();
     }
@@ -142,7 +151,7 @@ public class SkewLoaderView extends View {
         if (!running && getVisibility() == VISIBLE) {
             running = true;
             if (startTimeMs == 0) startTimeMs = System.currentTimeMillis();
-            if (animationsEnabled) postInvalidateOnAnimation();
+            if (animOn()) postInvalidateOnAnimation();
         }
     }
 
@@ -200,7 +209,7 @@ public class SkewLoaderView extends View {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         long now = System.currentTimeMillis();
-        float t = animationsEnabled ? (now - startTimeMs) / 2400f : 0.35f; // siklus 2,4 dtk
+        float t = animOn() ? (now - startTimeMs) / 2400f : 0.35f; // siklus 2,4 dtk
         float phase = t - (float) Math.floor(t);
 
         float w = getWidth();
@@ -213,11 +222,11 @@ public class SkewLoaderView extends View {
         float barTop = textH + (getHeight() - textH - barH) / 2f;
 
         if (showText) {
-            int dots = animationsEnabled ? 1 + (int) (phase * 3) % 3 : 3;
+            int dots = animOn() ? 1 + (int) (phase * 3) % 3 : 3;
             StringBuilder sb = new StringBuilder("Loading");
             for (int i = 0; i < dots; i++) sb.append('.');
             textPaint.setTextSize(dp(textSizeDp));
-            float wobble = animationsEnabled
+            float wobble = animOn()
                     ? (float) Math.sin(phase * Math.PI * 4) * dp(1.2f) : 0f;
             canvas.drawText(sb.toString(), cx,
                     textH - dp(textSizeDp) * 0.28f + wobble, textPaint);
@@ -225,7 +234,7 @@ public class SkewLoaderView extends View {
 
         // Kemiringan bergoyang halus seperti pratinjau yang disetujui.
         float skewBase = fullWidth ? dp(4) : dp(9);
-        float skew = skewBase + (animationsEnabled
+        float skew = skewBase + (animOn()
                 ? (float) Math.sin(phase * Math.PI * 4) * dp(fullWidth ? 0.8f : 2.2f) : 0f);
         float x0 = cx - barW / 2f;
         float x1 = cx + barW / 2f;
@@ -244,14 +253,14 @@ public class SkewLoaderView extends View {
         // Progres yang digambar.
         float shown;
         if (indeterminate) {
-            if (animationsEnabled) {
+            if (animOn()) {
                 float p = phase;
                 shown = p * p * (3 - 2 * p); // smoothstep, loop
             } else {
                 shown = 0.55f;
             }
         } else {
-            if (animationsEnabled) {
+            if (animOn()) {
                 progress += (targetProgress - progress) * 0.22f;
                 if (Math.abs(targetProgress - progress) < 0.004f) {
                     progress = targetProgress;
@@ -289,13 +298,13 @@ public class SkewLoaderView extends View {
         // batasi animasi ke ~30fps agar tidak membakar CPU/GPU.
         boolean settled = !indeterminate && progress == targetProgress;
         if (settled) running = false;
-        if (running && animationsEnabled && isShown()) {
+        if (running && animOn() && isShown()) {
             long elapsed = now - lastFrameMs;
             lastFrameMs = now;
-            if (elapsed >= 33) {
-                postInvalidateDelayed(33);
+            if (elapsed >= 40) {
+                postInvalidateDelayed(40);
             } else {
-                postInvalidateDelayed(33 - elapsed);
+                postInvalidateDelayed(Math.max(1, 40 - elapsed));
             }
         }
     }

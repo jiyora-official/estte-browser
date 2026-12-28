@@ -45,7 +45,9 @@ import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.BatteryManager;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
@@ -190,6 +192,9 @@ public class MainActivity extends Activity {
     private boolean updateCheckInFlight;
     private int lastLoaderPercent = -1;
     private String lastHistoryUrl;
+    private boolean powerSaver;
+    private String cachedSuggestionRaw;
+    private JSONArray[] cachedSuggestionSources;
     private final Runnable saveTabsRunnable = this::saveTabs;
     private final Runnable suggestionsRunnable = () -> {
         EditText box = addressBar != null && addressBar.hasFocus()
@@ -211,6 +216,7 @@ public class MainActivity extends Activity {
         int blockedCount;
         boolean desktopApplied;
         String group = "";
+        long lastUsedMs;
     }
 
     boolean isIncognito() { return profileIndex() == 0; }
@@ -231,6 +237,8 @@ public class MainActivity extends Activity {
                 : getSharedPreferences(PREFS + (isIncognito() ? "_samaran"
                         : "_profil" + profileIndex()), MODE_PRIVATE);
         blockTrackersCached = prefs.getBoolean(KEY_BLOCK_TRACKERS, true);
+        powerSaver = isPowerSaverNow();
+        purgeSensitiveHistory();
         applyThemePalette();
         if (getIntent() != null && getIntent().getBooleanExtra("pin_verified", false)) {
             pinUnlockedThisProcess = true;
@@ -318,11 +326,14 @@ public class MainActivity extends Activity {
         // Saran lokal (riwayat + bookmark profil aktif) saat mengetik.
         suggestionBox = new LinearLayout(this);
         suggestionBox.setOrientation(LinearLayout.VERTICAL);
-        suggestionBox.setBackground(roundedBg(colSheet, 0, 0));
-        suggestionBox.setElevation(dp(6));
+        suggestionBox.setBackground(roundedBg(colSheet, 18, colCardStroke));
+        suggestionBox.setElevation(dp(8));
+        suggestionBox.setPadding(dp(4), dp(4), dp(4), dp(4));
         suggestionBox.setVisibility(View.GONE);
-        root.addView(suggestionBox, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Panel saran adalah overlay di rootFrame (ditambahkan di bawah),
+        // BUKAN bagian aliran layout root: dulu panel mendorong halaman
+        // awal ke bawah dan memaksa relayout + render ulang background
+        // layar penuh setiap fokus/ketikan (panas + panel menutupi layar).
 
         // Bilah cari di halaman ala Chrome.
         findBar = buildFindBar();
@@ -339,6 +350,7 @@ public class MainActivity extends Activity {
         pageLoader.setShowText(false);
         pageLoader.setFullWidth(true);
         pageLoader.setBarHeightDp(5);
+        pageLoader.setPowerSaver(powerSaver);
         pageLoader.setVisibility(View.GONE);
         root.addView(pageLoader, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(8)));
@@ -358,6 +370,12 @@ public class MainActivity extends Activity {
         frame.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams suggestionLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        suggestionLp.gravity = Gravity.TOP;
+        suggestionLp.setMargins(dp(8), dp(62), dp(8), 0);
+        frame.addView(suggestionBox, suggestionLp);
         setContentView(frame);
         restoreTabsOrNew();
         refreshProfileUi();
@@ -378,6 +396,7 @@ public class MainActivity extends Activity {
 
     private void showSplash(FrameLayout frame) {
         final SkewSplashView splash = new SkewSplashView(this, darkTheme);
+        splash.setPowerSaver(powerSaver);
         splashOverlay = splash;
         frame.addView(splash, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -390,7 +409,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
         // Animasi sistem mati: statis singkat. Normal: minimal ~900 ms
         // agar animasi terlihat, memudar masuk, tidak menahan >2 detik.
-        final long showMs = animScale == 0f ? 350 : 1150;
+        final long showMs = (animScale == 0f || powerSaver) ? 350 : 1150;
         splash.setOnClickListener(v -> dismissSplash(frame, splash));
         splash.postDelayed(() -> dismissSplash(frame, splash), showMs);
     }
@@ -489,6 +508,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean animationsEnabled() {
+        if (powerSaver) return false;
         try {
             return android.provider.Settings.Global.getFloat(getContentResolver(),
                     android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f;
@@ -1164,7 +1184,10 @@ public class MainActivity extends Activity {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             startActivity(intent);
-            showToast("Berpindah ke " + profileName(index), false);
+            // Tutup profil lama: WebView/prosesnya tidak lagi hidup di
+            // latar menjalankan JS/timer (penyebab panas). Tab tersimpan
+            // dan dipulihkan saat profil ini dibuka lagi.
+            finish();
         };
         if (index > 0 && hasPin(index)) {
             promptPin(index, "Buka " + profileName(index), () -> {
@@ -1186,6 +1209,7 @@ public class MainActivity extends Activity {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         startActivity(intent);
+        finish();
     }
 
     private void showRenameProfile() {
@@ -1574,6 +1598,7 @@ public class MainActivity extends Activity {
 
     private void endIncognitoSession() {
         for (Tab t : tabs) {
+            if (t.webView == null) continue;
             t.webView.clearCache(true);
             t.webView.clearHistory();
             t.webView.clearFormData();
@@ -1671,13 +1696,16 @@ public class MainActivity extends Activity {
 
     private void recordHistory(String title, String url) {
         if (url == null || !url.toLowerCase().startsWith("https://")) return;
+        // URL berparameter token/kode/password tidak dicatat sama sekali:
+        // tidak muncul di riwayat/saran dan tidak tersimpan di disk.
+        if (hasSensitiveParams(url)) return;
         if (url.equals(lastHistoryUrl)) return;
         lastHistoryUrl = url;
         try {
             JSONArray arr = loadJsonArray(KEY_HISTORY);
             JSONArray next = new JSONArray();
             JSONObject o = new JSONObject();
-            o.put("title", (title == null || title.isEmpty()) ? url : title);
+            o.put("title", (title == null || title.isEmpty()) ? displayUrl(url) : sanitizeTitle(title));
             o.put("url", url);
             o.put("time", System.currentTimeMillis());
             next.put(o);
@@ -1732,7 +1760,7 @@ public class MainActivity extends Activity {
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 TextView label = new TextView(this);
-                label.setText(title + "\n" + url);
+                label.setText(sanitizeTitle(title) + "\n" + displayUrl(url));
                 label.setTextSize(15);
                 label.setTextColor(colText);
                 label.setPadding(dp(8), dp(10), dp(8), dp(10));
@@ -1779,7 +1807,7 @@ public class MainActivity extends Activity {
     }
 
     private void clearHistory() {
-        for (Tab t : tabs) t.webView.clearHistory();
+        for (Tab t : tabs) if (t.webView != null) t.webView.clearHistory();
         profilePrefs.edit().remove(KEY_HISTORY).apply();
         showToast("Riwayat " + profileName(profileIndex()) + " dihapus", false);
     }
@@ -2027,11 +2055,13 @@ public class MainActivity extends Activity {
             }
         }
         if (doHistory) {
-            for (Tab t : tabs) t.webView.clearHistory();
+            for (Tab t : tabs) if (t.webView != null) t.webView.clearHistory();
         }
         if (doStorage) {
             for (Tab t : tabs) {
-                String url = t.currentUrl != null ? t.currentUrl : t.webView.getUrl();
+                if (t.webView == null) continue;
+                String url = t.currentUrl != null ? t.currentUrl
+                    : (t.webView != null ? t.webView.getUrl() : t.pendingUrl);
                 if (urlMatchesDomain(url, domain)) {
                     t.webView.clearCache(true);
                     t.webView.clearFormData();
@@ -2147,6 +2177,7 @@ public class MainActivity extends Activity {
         s.setSavePassword(false);
         s.setSaveFormData(false);
         s.setGeolocationEnabled(false);
+        s.setMediaPlaybackRequiresUserGesture(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             s.setSafeBrowsingEnabled(true);
@@ -2204,7 +2235,7 @@ public class MainActivity extends Activity {
                 saveTabsSoon();
                 if (current() != null && current().webView == view && !current().isHome
                         && !addressBar.hasFocus()) {
-                    addressBar.setText(url);
+                    addressBar.setText(displayUrl(url));
                 }
                 if (isCookieBlockedDomain(hostOf(url))) expireCookiesForHost(hostOf(url));
             }
@@ -2377,6 +2408,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyDesktopUa(Tab tab, String url) {
+        ensureWebView(tab);
         boolean desktop = isDesktopDomain(hostOf(url));
         tab.desktopApplied = desktop;
         tab.webView.getSettings().setUserAgentString(desktop ? DESKTOP_UA : null);
@@ -2496,7 +2528,7 @@ public class MainActivity extends Activity {
         String reason = phishingReason(url);
         if (reason == null) return false;
         dialog().setTitle("Situs mencurigakan")
-                .setMessage(reason + "\n\nAlamat: " + url
+                .setMessage(reason + "\n\nAlamat: " + displayUrl(url)
                         + "\n\nJangan masukkan password atau kode apa pun bila "
                         + "Anda tidak yakin ini situs aslinya.")
                 .setPositiveButton("Tetap lanjut", (d, w) -> {
@@ -2516,9 +2548,11 @@ public class MainActivity extends Activity {
         tab.webView.getSettings().setJavaScriptEnabled(
                 !isJsDisabledDomain(hostOf(url)));
         tab.currentUrl = url;
+        tab.pendingUrl = null;
+        ensureWebView(tab);
         tab.webView.loadUrl(url);
-        if (tab == current() && !addressBar.hasFocus()) addressBar.setText(url);
-        saveTabs();
+        if (tab == current() && !addressBar.hasFocus()) addressBar.setText(displayUrl(url));
+        saveTabsSoon();
     }
 
     private boolean handleUrl(WebView view, String url) {
@@ -2548,7 +2582,7 @@ public class MainActivity extends Activity {
         }
         dialog()
                 .setTitle("Buka aplikasi lain?")
-                .setMessage("Situs ini ingin membuka aplikasi lain:\n" + url)
+                .setMessage("Situs ini ingin membuka aplikasi lain:\n" + displayUrl(url))
                 .setPositiveButton("Buka", (d, w) -> openExternal(url))
                 .setNegativeButton("Batal", null)
                 .show();
@@ -2574,7 +2608,7 @@ public class MainActivity extends Activity {
         final String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
         dialog()
                 .setTitle("Unduh berkas?")
-                .setMessage(fileName + "\n\nDari: " + url)
+                .setMessage(fileName + "\n\nDari: " + displayUrl(url))
                 .setPositiveButton("Unduh", (d, w) -> startDownload(url, userAgent, mimeType, fileName))
                 .setNegativeButton("Batal", null)
                 .show();
@@ -2648,7 +2682,8 @@ public class MainActivity extends Activity {
             for (Tab t : tabs) {
                 JSONObject o = new JSONObject();
                 String url = t.currentUrl != null ? t.currentUrl
-                        : (t.pendingUrl != null ? t.pendingUrl : t.webView.getUrl());
+                        : (t.pendingUrl != null ? t.pendingUrl
+                        : (t.webView != null ? t.webView.getUrl() : null));
                 o.put("url", t.isHome || url == null ? "" : url);
                 o.put("title", t.title);
                 o.put("home", t.isHome);
@@ -2669,7 +2704,10 @@ public class MainActivity extends Activity {
                         JSONObject o = arr.optJSONObject(i);
                         if (o == null) continue;
                         Tab tab = new Tab();
-                        tab.webView = createWebView(tab);
+                        // Tab pulihan TIDAK dibuatkan WebView: hanya tab
+                        // aktif yang hidup, sisanya beku (URL/judul saja)
+                        // sampai dibuka. Dulu semua tab pulihan hidup
+                        // bersamaan dan menjalankan halaman di latar.
                         String url = o.optString("url", "");
                         tab.title = o.optString("title", "Tab baru");
                         tab.group = o.optString("group", "");
@@ -2695,7 +2733,6 @@ public class MainActivity extends Activity {
 
     private void newTab(boolean showHome) {
         Tab tab = new Tab();
-        tab.webView = createWebView(tab);
         tab.isHome = showHome;
         tabs.add(tab);
         switchToTab(tabs.size() - 1);
@@ -2710,12 +2747,13 @@ public class MainActivity extends Activity {
         Tab previous = current();
         if (previous != null && previous.webView != null
                 && previous != tabs.get(index)) {
-            // Tab latar tidak boleh terus menjalankan JS/media: panas.
             try { previous.webView.onPause(); } catch (Exception ignored) { }
         }
         currentTab = index;
         hideSuggestions();
         Tab t = tabs.get(index);
+        t.lastUsedMs = System.currentTimeMillis();
+        ensureWebView(t);
         webContainer.removeAllViews();
         if (t.webView.getParent() != null) {
             ((ViewGroup) t.webView.getParent()).removeView(t.webView);
@@ -2727,7 +2765,6 @@ public class MainActivity extends Activity {
             if (t.isHome) t.webView.onPause();
             else { t.webView.resumeTimers(); t.webView.onResume(); }
         } catch (Exception ignored) { }
-        // Loader milik tab sebelumnya tidak boleh terbawa ke tab ini.
         hidePageLoader();
         if (!t.isHome && t.pendingUrl != null) {
             String pending = t.pendingUrl;
@@ -2736,9 +2773,141 @@ public class MainActivity extends Activity {
             t.webView.loadUrl(pending);
         }
         String url = t.currentUrl != null ? t.currentUrl : t.webView.getUrl();
-        addressBar.setText(t.isHome || url == null ? "" : url);
+        addressBar.setText(t.isHome || url == null ? "" : displayUrl(url));
         tabsButton.setText(String.valueOf(tabs.size()));
-        saveTabs();
+        freezeExcessTabs();
+        saveTabsSoon();
+    }
+
+    /** Buat WebView tab bila sedang beku (webView == null). */
+    private void ensureWebView(Tab tab) {
+        if (tab != null && tab.webView == null) tab.webView = createWebView(tab);
+    }
+
+    /**
+     * Bekukan tab: hancurkan WebView-nya, simpan URL/judul saja. Tab beku
+     * tidak menjalankan JS/timer/media dan tidak memakai memori renderer;
+     * saat dibuka lagi WebView dibuat ulang dan URL dimuat kembali.
+     */
+    private void freezeTab(Tab t) {
+        if (t == null || t.webView == null || t == current()) return;
+        String url = t.currentUrl != null ? t.currentUrl : t.webView.getUrl();
+        if (!t.isHome && url != null && url.startsWith("https://")) {
+            t.pendingUrl = url;
+            t.currentUrl = url;
+        }
+        destroyWebView(t.webView);
+        t.webView = null;
+    }
+
+    /**
+     * Hemat daya agresif: maksimal 2 WebView hidup (tab aktif + satu tab
+     * terakhir dipakai); sisanya dibekukan. Di mode hemat baterai hanya
+     * tab aktif yang hidup.
+     */
+    private void freezeExcessTabs() {
+        int maxLive = powerSaver ? 1 : 2;
+        java.util.List<Tab> live = new ArrayList<>();
+        for (Tab t : tabs) if (t.webView != null) live.add(t);
+        if (live.size() <= maxLive) return;
+        live.sort((a, b) -> Long.compare(b.lastUsedMs, a.lastUsedMs));
+        int kept = 0;
+        for (Tab t : live) {
+            if (t == current()) { kept++; continue; }
+            if (kept < maxLive) { kept++; continue; }
+            freezeTab(t);
+        }
+    }
+
+    private boolean isPowerSaverNow() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && pm.isPowerSaveMode()) return true;
+            BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+            if (bm != null) {
+                int level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                if (level > 0 && level <= 20) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    // ---------- Sanitasi URL sensitif ----------
+
+    private static final String[] SENSITIVE_PARAMS = {
+            "token", "access_token", "refresh_token", "id_token", "auth",
+            "authorization", "password", "passwd", "pwd", "secret", "code",
+            "otp", "session", "sessionid", "api_key", "apikey", "key",
+            "signature", "sig", "verify", "verification", "reset", "jwt"};
+
+    /** True bila query/fragment URL mengandung parameter sensitif. */
+    private boolean hasSensitiveParams(String url) {
+        if (url == null) return false;
+        try {
+            Uri uri = Uri.parse(url);
+            if (uri.getUserInfo() != null) return true;
+            String query = uri.getEncodedQuery();
+            String fragment = uri.getEncodedFragment();
+            String all = ((query == null ? "" : query) + "&"
+                    + (fragment == null ? "" : fragment)).toLowerCase(Locale.US);
+            if (all.isEmpty()) return false;
+            for (String part : all.split("&")) {
+                String name = part.split("=", 2)[0];
+                try { name = java.net.URLDecoder.decode(name, "UTF-8"); }
+                catch (Exception ignored) { }
+                for (String sensitive : SENSITIVE_PARAMS) {
+                    if (name.equals(sensitive) || name.endsWith("_" + sensitive)
+                            || name.endsWith("-" + sensitive)) return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** URL untuk ditampilkan: domain + jalur pendek, tanpa query/token. */
+    private String displayUrl(String url) {
+        if (url == null) return "";
+        try {
+            Uri uri = Uri.parse(url);
+            String host = uri.getHost();
+            if (host == null) return url.length() > 60 ? url.substring(0, 60) + "…" : url;
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            if (path.length() > 42) path = path.substring(0, 42) + "…";
+            return host + path;
+        } catch (Exception e) {
+            return url.length() > 60 ? url.substring(0, 60) + "…" : url;
+        }
+    }
+
+    /** Judul tanpa URL berparameter sensitif yang mungkin terbawa. */
+    private String sanitizeTitle(String title) {
+        if (title == null) return "";
+        String t = title;
+        int q = t.indexOf('?');
+        if (q > 0 && (t.contains("token") || t.contains("password")
+                || t.contains("code=") || t.contains("auth"))) {
+            t = t.substring(0, q);
+        }
+        return t.length() > 90 ? t.substring(0, 90) + "…" : t;
+    }
+
+    /** Hapus riwayat lama yang URL-nya berparameter sensitif. */
+    private void purgeSensitiveHistory() {
+        if (isIncognito() || profilePrefs == null) return;
+        try {
+            JSONArray arr = loadJsonArray(KEY_HISTORY);
+            JSONArray next = new JSONArray();
+            boolean changed = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) { changed = true; continue; }
+                if (hasSensitiveParams(o.optString("url"))) { changed = true; continue; }
+                next.put(o);
+            }
+            if (changed) saveJsonArray(KEY_HISTORY, next);
+        } catch (Exception ignored) { }
     }
 
     private void destroyWebView(WebView wv) {
@@ -2835,7 +3004,7 @@ public class MainActivity extends Activity {
 
             TextView urlLabel = new TextView(this);
             urlLabel.setText(t.isHome ? "Halaman awal"
-                    : (t.currentUrl == null ? "" : t.currentUrl));
+                    : displayUrl(t.currentUrl == null ? "" : t.currentUrl));
             urlLabel.setTextSize(12);
             urlLabel.setTextColor(colSubText);
             urlLabel.setSingleLine(true);
@@ -3183,7 +3352,10 @@ public class MainActivity extends Activity {
                 box.post(() -> {
                     box.selectAll();
                     showKeyboard(box);
-                    updateSuggestions(box.getText().toString());
+                    // Saran TIDAK tampil hanya karena fokus: dulu panel
+                    // riwayat langsung menutupi separuh layar (termasuk
+                    // URL sensitif) begitu bilah alamat diketuk.
+                    hideSuggestions();
                 });
             } else {
                 box.postDelayed(() -> {
@@ -3199,10 +3371,14 @@ public class MainActivity extends Activity {
         box.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
             public void onTextChanged(CharSequence c, int a, int b, int d) {
-                if (box.hasFocus() && rootFrame != null) {
-                    // Debounce: jangan parse JSON riwayat tiap ketikan.
-                    rootFrame.removeCallbacks(suggestionsRunnable);
-                    rootFrame.postDelayed(suggestionsRunnable, 160);
+                if (rootFrame != null) rootFrame.removeCallbacks(suggestionsRunnable);
+                if (!box.hasFocus() || c.toString().trim().length() < 2) {
+                    hideSuggestions();
+                    return;
+                }
+                if (rootFrame != null) {
+                    // Debounce: jangan bangun ulang panel tiap ketikan.
+                    rootFrame.postDelayed(suggestionsRunnable, 220);
                 }
             }
             public void afterTextChanged(Editable e) { }
@@ -3245,6 +3421,16 @@ public class MainActivity extends Activity {
     private void submitOmnibox(EditText box) {
         String text = box.getText().toString().trim();
         if (text.isEmpty()) return;
+        Tab cur = current();
+        if (cur != null && !cur.isHome && cur.currentUrl != null
+                && text.equals(displayUrl(cur.currentUrl))) {
+            // Bilah alamat menampilkan versi tersanitasi; Enter tanpa
+            // mengubah teks tidak memuat ulang URL terpotong.
+            omniboxSubmitted = true;
+            hideSuggestions();
+            hideKeyboard();
+            return;
+        }
         omniboxSubmitted = true;
         hideSuggestions();
         navigate(text);
@@ -3264,8 +3450,9 @@ public class MainActivity extends Activity {
     private void restoreAddressText() {
         Tab t = current();
         if (t == null || addressBar == null) return;
-        String url = t.currentUrl != null ? t.currentUrl : t.webView.getUrl();
-        addressBar.setText(t.isHome || url == null ? "" : url);
+        String url = t.currentUrl != null ? t.currentUrl
+                : (t.webView != null ? t.webView.getUrl() : t.pendingUrl);
+        addressBar.setText(t.isHome || url == null ? "" : displayUrl(url));
     }
 
     private void hideSuggestions() {
@@ -3274,41 +3461,56 @@ public class MainActivity extends Activity {
 
     /** Saran hanya dari riwayat + bookmark profil aktif; tidak ke server. */
     private void updateSuggestions(String query) {
-        if (suggestionBox == null || isIncognito()) {
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.US);
+        if (suggestionBox == null || isIncognito() || q.length() < 2) {
             hideSuggestions();
             return;
         }
-        String q = query == null ? "" : query.trim().toLowerCase(Locale.US);
+        // Cache hasil parse JSON: panel tidak mem-parse ulang riwayat +
+        // bookmark (ratusan entri) pada setiap ketikan.
+        String raw = profilePrefs.getString(KEY_BOOKMARKS, "[]") + "\n"
+                + profilePrefs.getString(KEY_HISTORY, "[]");
+        JSONArray[] sources;
+        if (raw.equals(cachedSuggestionRaw) && cachedSuggestionSources != null) {
+            sources = cachedSuggestionSources;
+        } else {
+            sources = new JSONArray[]{loadJsonArray(KEY_BOOKMARKS),
+                    loadJsonArray(KEY_HISTORY)};
+            cachedSuggestionRaw = raw;
+            cachedSuggestionSources = sources;
+        }
         suggestionBox.removeAllViews();
         Set<String> seen = new HashSet<>();
         int shown = 0;
-        JSONArray[] sources = {loadJsonArray(KEY_BOOKMARKS), loadJsonArray(KEY_HISTORY)};
         String[] badges = {"star", "history"};
-        for (int sIdx = 0; sIdx < sources.length && shown < 6; sIdx++) {
+        for (int sIdx = 0; sIdx < sources.length && shown < 4; sIdx++) {
             JSONArray arr = sources[sIdx];
-            for (int i = 0; i < arr.length() && shown < 6; i++) {
+            for (int i = 0; i < arr.length() && shown < 4; i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
                 final String url = o.optString("url");
                 String title = o.optString("title", url);
                 if (url.isEmpty() || seen.contains(url)) continue;
-                if (!q.isEmpty() && !title.toLowerCase(Locale.US).contains(q)
-                        && !url.toLowerCase(Locale.US).contains(q)) continue;
+                // URL berparameter token/kode/password tidak pernah
+                // disarankan, walau cocok dengan ketikan.
+                if (hasSensitiveParams(url)) continue;
+                if (!sanitizeTitle(title).toLowerCase(Locale.US).contains(q)
+                        && !displayUrl(url).toLowerCase(Locale.US).contains(q)) continue;
                 seen.add(url);
                 shown++;
                 LinearLayout row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(16), dp(10), dp(16), dp(10));
-                row.setBackground(rippleBg(0));
+                row.setPadding(dp(12), dp(7), dp(12), dp(7));
+                row.setBackground(rippleBg(14));
                 IconView badge = new IconView(this, badges[sIdx],
                         sIdx == 0 ? profileColor(profileIndex()) : colSubText);
-                badge.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
-                badge.setPadding(dp(4), dp(5), dp(6), dp(5));
+                badge.setLayoutParams(new LinearLayout.LayoutParams(dp(26), dp(26)));
+                badge.setPadding(dp(3), dp(4), dp(5), dp(4));
                 row.addView(badge);
                 TextView label = new TextView(this);
-                label.setText(title + "\n" + url);
-                label.setTextSize(14);
+                label.setText(sanitizeTitle(title) + "\n" + displayUrl(url));
+                label.setTextSize(13.5f);
                 label.setTextColor(colText);
                 label.setSingleLine(false);
                 label.setMaxLines(2);
@@ -3413,7 +3615,8 @@ public class MainActivity extends Activity {
     private String currentPageUrl() {
         Tab t = current();
         if (t == null || t.isHome) return null;
-        return t.currentUrl != null ? t.currentUrl : t.webView.getUrl();
+        return t.currentUrl != null ? t.currentUrl
+                : (t.webView != null ? t.webView.getUrl() : t.pendingUrl);
     }
 
     private void shareCurrentPage() {
@@ -3531,7 +3734,7 @@ public class MainActivity extends Activity {
             dlIcon.setPadding(dp(6), dp(7), dp(6), dp(7));
             row.addView(dlIcon);
             TextView label = new TextView(this);
-            label.setText(name + "\n" + o.optString("url"));
+            label.setText(name + "\n" + displayUrl(o.optString("url")));
             label.setTextSize(14);
             label.setTextColor(colText);
             label.setPadding(dp(8), dp(10), dp(8), dp(10));
@@ -3691,7 +3894,7 @@ public class MainActivity extends Activity {
             stIcon.setPadding(dp(6), dp(7), dp(6), dp(7));
             row.addView(stIcon);
             TextView label = new TextView(this);
-            label.setText(o.optString("title", url) + "\n" + url);
+            label.setText(sanitizeTitle(o.optString("title", url)) + "\n" + displayUrl(url));
             label.setTextSize(14);
             label.setTextColor(read ? colSubText : colText);
             label.setPadding(dp(8), dp(10), dp(8), dp(10));
@@ -3791,7 +3994,7 @@ public class MainActivity extends Activity {
         dialog().setTitle("Ukuran teks halaman")
                 .setSingleChoiceItems(names, checked, (d, which) -> {
                     prefs.edit().putInt(KEY_TEXT_ZOOM, zooms[which]).apply();
-                    for (Tab t : tabs) t.webView.getSettings().setTextZoom(zooms[which]);
+                    for (Tab t : tabs) if (t.webView != null) t.webView.getSettings().setTextZoom(zooms[which]);
                     d.dismiss();
                     showToast("Ukuran teks " + zooms[which] + "%", false);
                 })
@@ -3834,15 +4037,17 @@ public class MainActivity extends Activity {
                         } else removed++;
                     }
                     saveJsonArray(KEY_HISTORY, next);
-                    for (Tab t : tabs) t.webView.clearHistory();
+                    for (Tab t : tabs) if (t.webView != null) t.webView.clearHistory();
                     if (spans[which] == Long.MAX_VALUE) {
                         CookieManager cm = CookieManager.getInstance();
                         cm.removeAllCookies(null);
                         cm.flush();
                         WebStorage.getInstance().deleteAllData();
                         for (Tab t : tabs) {
-                            t.webView.clearCache(true);
-                            t.webView.clearFormData();
+                            if (t.webView != null) {
+                                t.webView.clearCache(true);
+                                t.webView.clearFormData();
+                            }
                         }
                     }
                     showToast("Data penjelajahan dihapus (" + ranges[which]
@@ -4224,8 +4429,10 @@ public class MainActivity extends Activity {
                     cm.flush();
                     WebStorage.getInstance().deleteAllData();
                     for (Tab t : tabs) {
-                        t.webView.clearCache(true);
-                        t.webView.clearFormData();
+                        if (t.webView != null) {
+                            t.webView.clearCache(true);
+                            t.webView.clearFormData();
+                        }
                     }
                     showToast("Cookies & cache " + profileName(profileIndex()) + " dihapus", false);
                 })
@@ -4625,30 +4832,41 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        powerSaver = isPowerSaverNow();
+        if (pageLoader != null) pageLoader.setPowerSaver(powerSaver);
         try {
-            // Timer JS hanya berjalan saat aplikasi di depan.
-            for (Tab t : tabs) {
-                if (t.webView != null) t.webView.resumeTimers();
-            }
+            // HANYA tab aktif yang dilanjutkan. Dulu resumeTimers()
+            // dipanggil untuk SEMUA tab: timer JS seluruh tab latar
+            // hidup lagi setiap aplikasi kembali ke depan (panas).
             Tab t = current();
-            if (t != null && t.webView != null && !t.isHome) t.webView.onResume();
+            if (t != null && t.webView != null && !t.isHome) {
+                t.webView.resumeTimers();
+                t.webView.onResume();
+            }
+            freezeExcessTabs();
         } catch (Exception ignored) { }
         refreshProfileUi();
     }
 
     @Override
     protected void onPause() {
-        // Hentikan JS/media/timer semua tab saat aplikasi ke latar atau
-        // profil lain dibuka: penyebab utama HP panas & baterai boros.
+        // Aplikasi ke latar / profil lain dibuka: bekukan semua tab
+        // non-aktif (WebView dihancurkan), jeda tab aktif + timernya,
+        // hentikan animasi dan panel saran. Tidak ada JS/media/timer
+        // yang berjalan di latar.
         try {
+            Tab cur = current();
             for (Tab t : tabs) {
-                if (t.webView != null) {
-                    t.webView.onPause();
-                    t.webView.pauseTimers();
-                }
+                if (t != cur) freezeTab(t);
+            }
+            if (cur != null && cur.webView != null) {
+                cur.webView.onPause();
+                cur.webView.pauseTimers();
             }
         } catch (Exception ignored) { }
         if (pageLoader != null) pageLoader.stop();
+        hideSuggestions();
+        if (toastView != null) toastView.animate().cancel();
         CookieManager.getInstance().flush();
         saveTabs();
         super.onPause();
@@ -4736,7 +4954,9 @@ public class MainActivity extends Activity {
             filePathCallback = null;
         }
         if (isIncognito()) clearIncognitoData();
-        for (Tab t : tabs) destroyWebView(t.webView);
+        for (Tab t : tabs) { destroyWebView(t.webView); t.webView = null; }
+        cachedSuggestionSources = null;
+        cachedSuggestionRaw = null;
         tabs.clear();
         super.onDestroy();
     }

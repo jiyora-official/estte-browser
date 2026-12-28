@@ -2,8 +2,42 @@
 
 Browser Android umum yang sederhana dan aman — untuk pencarian apa saja,
 dengan pintasan umum Google, YouTube, Wikipedia, dan Berita.
-Nama paket: `id.bagas.browser`, versi **2.2** (versionCode 13),
+Nama paket: `id.bagas.browser`, versi **2.3** (versionCode 14),
 Android 9.0 (API 28) ke atas.
+
+## Rincian update v2.3 — hemat daya agresif & saran aman
+
+Dari tangkapan layar pengguna: panel saran riwayat langsung menutupi
+separuh layar begitu bilah alamat diketuk (termasuk URL berparameter
+sensitif yang terlihat penuh) dan HP terasa tambah panas.
+
+- **Tab latar dibekukan**: maksimal 2 WebView hidup bersamaan (tab
+  aktif + satu terakhir dipakai); tab lain dihancurkan WebView-nya dan
+  hanya menyimpan URL/judul, dibuat ulang saat dibuka. Tab pulihan
+  tidak lagi semuanya dibuatkan WebView saat aplikasi dibuka.
+- **Timer hanya tab aktif**: `onResume` dulu menghidupkan timer JS
+  SEMUA tab; kini hanya tab aktif. Saat aplikasi ke latar, tab
+  non-aktif dibekukan dan tab aktif dijeda total.
+- **Profil lama ditutup saat pindah profil**: proses/WebView profil
+  sebelumnya tidak lagi hidup di latar; tabnya tersimpan dan pulih
+  saat profil itu dibuka lagi.
+- **Mode hemat daya bawaan**: saat penghemat baterai sistem aktif
+  atau baterai ≤20%, animasi loading/splash/snackbar mati (statis)
+  dan hanya tab aktif yang hidup.
+- **Panel saran diperbaiki**: hanya tampil setelah mengetik minimal
+  2 karakter (tidak lagi saat bilah alamat baru fokus), maksimal
+  4 baris, berupa overlay yang tidak mendorong halaman awal
+  (tidak ada relayout/render ulang background tiap ketikan), dan
+  hasil parse riwayat/bookmark di-cache.
+- **URL sensitif disembunyikan**: saran, riwayat, daftar bacaan,
+  unduhan, kartu tab, dan bilah alamat hanya menampilkan domain +
+  jalur pendek tanpa query string. URL berparameter token/kode/
+  password tidak dicatat ke riwayat, tidak disarankan, dan riwayat
+  lama seperti itu dibersihkan otomatis.
+- Media halaman tidak lagi autoplay tanpa ketukan pengguna;
+  cache background diperkecil (maks 1080px, 3 ukuran); animasi
+  loading dibatasi ~25fps.
+- Fitur, tampilan v2.2, keamanan, dan izin tidak berubah.
 
 ## Rincian update v2.2 — perbaikan bilah loading ganda & audit detail
 
