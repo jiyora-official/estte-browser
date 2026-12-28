@@ -1,7 +1,7 @@
 {
   "versionCode": 8,
   "versionName": "1.7",
-  "apkUrl": "https://github.com/jiyora-official/estte-browser/releases/download/v1.7/EstteBrowser.apk",
+  "apkUrl": "https://raw.githubusercontent.com/jiyora-official/estte-browser/main/EstteBrowser.apk",
   "changelog": "- Update otomatis dari GitHub kini aktif secara bawaan: aplikasi memeriksa versi baru dari repository resmi Estte Browser dan menampilkan popup berisi rincian update.\n- URL manifest update tetap bisa diganti atau dikosongkan lewat menu Pengaturan.",
   "mandatory": false
 }
