@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="id.bagas.browser"
+    android:versionCode="7"
+    android:versionName="1.6">
+
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Hanya untuk memasang update Estte Browser yang disetujui pengguna
+         lewat popup update; Android tetap menolak update yang tanda
+         tangannya berbeda dari versi terpasang. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Izin normal (tanpa dialog izin) untuk membuka kunci profil dengan
+         biometrik framework bila perangkat mendukung; PIN tetap tersedia. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
+            <action android:name="com.google.zxing.client.android.SCAN" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="Estte Browser"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:allowBackup="false"
+        android:debuggable="false"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true">
+
+        <!-- Profil 1: proses utama, direktori data WebView bawaan agar
+             login dari v1.0/v1.1 tetap tersimpan. -->
+        <activity
+            android:name=".MainActivity"
+            android:label="Estte Browser"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Membuka tautan https dari aplikasi lain & pintasan Layar utama. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+            </intent-filter>
+        </activity>
+
+        <!-- Profil 2-10: proses terpisah + WebView.setDataDirectorySuffix
+             agar cookies/sesi login tiap akun benar-benar terpisah. -->
+        <activity
+            android:name=".Profile2Activity"
+            android:label="Estte Browser — Profil 2"
+            android:exported="false"
+            android:process=":profil2"
+            android:taskAffinity="id.bagas.browser.profil2"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".Profile3Activity"
+            android:label="Estte Browser — Profil 3"
+            android:exported="false"
+            android:process=":profil3"
+            android:taskAffinity="id.bagas.browser.profil3"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".Profile4Activity"
+            android:label="Estte Browser — Profil 4"
+            android:exported="false"
+            android:process=":profil4"
+            android:taskAffinity="id.bagas.browser.profil4"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".Profile5Activity"
+            android:label="Estte Browser — Profil 5"
+            android:exported="false"
+            android:process=":profil5"
+            android:taskAffinity="id.bagas.browser.profil5"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+
+
+        <activity
+            android:name=".Profile6Activity"
+            android:label="Estte Browser — Profil 6"
+            android:exported="false"
+            android:process=":profil6"
+            android:taskAffinity="id.bagas.browser.profil6"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".Profile7Activity"
+            android:label="Estte Browser — Profil 7"
+            android:exported="false"
+            android:process=":profil7"
+            android:taskAffinity="id.bagas.browser.profil7"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".Profile8Activity"
+            android:label="Estte Browser — Profil 8"
+            android:exported="false"
+            android:process=":profil8"
+            android:taskAffinity="id.bagas.browser.profil8"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".Profile9Activity"
+            android:label="Estte Browser — Profil 9"
+            android:exported="false"
+            android:process=":profil9"
+            android:taskAffinity="id.bagas.browser.profil9"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".Profile10Activity"
+            android:label="Estte Browser — Profil 10"
+            android:exported="false"
+            android:process=":profil10"
+            android:taskAffinity="id.bagas.browser.profil10"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- Mode samaran: proses + direktori data sendiri, data sesi
+             dihapus saat sesi berakhir. -->
+        <activity
+            android:name=".IncognitoActivity"
+            android:label="Estte Browser — Samaran"
+            android:exported="false"
+            android:process=":samaran"
+            android:taskAffinity="id.bagas.browser.samaran"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Penyedia berkas APK update: tidak diekspor, hanya-baca,
+             hanya folder cache update, lewat izin URI sementara. -->
+        <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="id.bagas.browser.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>
