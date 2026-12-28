@@ -1,0 +1,7 @@
+{
+  "versionCode": 7,
+  "versionName": "1.6",
+  "apkUrl": "https://github.com/jiyora-official/estte-browser/releases/download/v1.6/EstteBrowser.apk",
+  "changelog": "- Perbaikan bilah alamat atas: ketuk kolom alamat, ketik alamat atau kata kunci, tekan Enter untuk mencari.\n- Saran lokal saat mengetik dari riwayat dan bookmark.\n- Fitur ala Chrome: cari di halaman, bagikan halaman, salin tautan, tambah ke Layar utama, halaman Unduhan, buka lagi tab yang ditutup, grup tab, pengaturan, setelan situs per domain, daftar bacaan, pencarian suara, dan pindai QR.",
+  "mandatory": false
+}
