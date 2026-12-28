@@ -2,8 +2,41 @@
 
 Browser Android umum yang sederhana dan aman — untuk pencarian apa saja,
 dengan pintasan umum Google, YouTube, Wikipedia, dan Berita.
-Nama paket: `id.bagas.browser`, versi **2.0** (versionCode 11),
+Nama paket: `id.bagas.browser`, versi **2.1** (versionCode 12),
 Android 9.0 (API 28) ke atas.
+
+## Rincian update v2.1 — perbaikan panas & force close
+
+Audit performa/stabilitas setelah laporan HP tambah panas dan
+aplikasi sering force close:
+
+- **WebView latar dihentikan**: tab non-aktif, tab halaman awal, dan
+  seluruh tab saat aplikasi ke latar belakang/profil lain dibuka kini
+  di-pause (JS, media, timer) dan dilanjutkan hanya tab aktif saat
+  aplikasi kembali ke depan. Sebelumnya semua tab dan proses profil
+  terus menjalankan JavaScript di latar.
+- **Background elegan di-cache**: gelombang + titik halftone dirender
+  sekali ke bitmap per ukuran/tema, tidak lagi digambar ulang penuh
+  setiap frame scroll/animasi.
+- **Animasi loading dibatasi ~30fps** dan berhenti total saat selesai,
+  tersembunyi, atau jendela tidak terlihat; splash tidak lagi
+  measure/layout loader setiap frame.
+- **Force close renderer dipulihkan**: `onRenderProcessGone` kini
+  ditangani — tab yang renderer-nya crash dibuat ulang dan URL-nya
+  dimuat lagi, bukan membunuh aplikasi.
+- **Dialog aman**: dialog/bottom sheet dilacak dan ditutup saat
+  activity hancur; dialog tidak lagi ditampilkan setelah activity
+  selesai (penyebab BadTokenException); callback update di latar
+  memeriksa keadaan activity dan cek update tidak dobel.
+- **Kerja berulang dikurangi**: progres loading di-throttle,
+  penyimpanan tab digabung (debounce), riwayat tidak dicatat dobel,
+  cookies tidak di-flush setiap halaman selesai, saran pencarian
+  di-debounce, dan pemblokir pelacak memakai HashSet + cache
+  pengaturan (tidak membaca preferensi untuk setiap request).
+- WebView ditutup dengan benar (stopLoading, lepas dari parent,
+  lepas client, destroy) dan handler/callback dibersihkan saat
+  activity hancur.
+- Fitur, tampilan v2.0, keamanan, dan izin tidak berubah.
 
 ## Rincian update v2.0 — latar elegan putih bergelombang
 

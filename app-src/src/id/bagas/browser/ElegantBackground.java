@@ -1,5 +1,6 @@
 package id.bagas.browser;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -53,8 +54,40 @@ public class ElegantBackground extends Drawable {
         canvas.restore();
     }
 
+    // Cache bitmap hasil render: menggambar gelombang + ratusan titik
+    // halftone setiap frame (scroll halaman awal, animasi splash) sangat
+    // mahal dan membuat HP panas. Scene dirender sekali per ukuran/tema
+    // (diskalakan maks ~1600px sisi terpanjang), lalu bitmap digambar.
+    private static Bitmap cachedBitmap;
+    private static int cachedW, cachedH;
+    private static boolean cachedDark;
+
     /** Gambar latar elegan memenuhi area w x h. Dipakai juga splash. */
-    public static void drawScene(Canvas canvas, float w, float h,
+    public static synchronized void drawScene(Canvas canvas, float w, float h,
+            boolean dark, float density) {
+        int iw = Math.max(1, Math.round(w));
+        int ih = Math.max(1, Math.round(h));
+        if (cachedBitmap == null || cachedBitmap.isRecycled()
+                || cachedW != iw || cachedH != ih || cachedDark != dark) {
+            float scale = Math.min(1f, 1600f / Math.max(iw, ih));
+            int bw = Math.max(1, Math.round(iw * scale));
+            int bh = Math.max(1, Math.round(ih * scale));
+            Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            if (scale != 1f) c.scale(scale, scale);
+            drawSceneUncached(c, iw, ih, dark, density);
+            if (cachedBitmap != null && !cachedBitmap.isRecycled()) {
+                cachedBitmap.recycle();
+            }
+            cachedBitmap = bmp;
+            cachedW = iw; cachedH = ih; cachedDark = dark;
+        }
+        canvas.drawBitmap(cachedBitmap, null,
+                new android.graphics.RectF(0, 0, w, h),
+                new Paint(Paint.FILTER_BITMAP_FLAG));
+    }
+
+    private static void drawSceneUncached(Canvas canvas, float w, float h,
             boolean dark, float density) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 

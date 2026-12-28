@@ -43,6 +43,8 @@ public class SkewLoaderView extends View {
     private float textSizeDp = 26f;
     private long startTimeMs;
     private boolean running;
+    private long lastFrameMs;
+    private int lastPercent = -1;
     private final boolean animationsEnabled;
 
     public SkewLoaderView(Context context) {
@@ -113,7 +115,10 @@ public class SkewLoaderView extends View {
     /** Mode tentu: progres nyata 0-100. */
     public void setProgress(int percent) {
         indeterminate = false;
-        targetProgress = Math.max(0f, Math.min(1f, percent / 100f));
+        int clamped = Math.max(0, Math.min(100, percent));
+        if (clamped == lastPercent && running) return;
+        lastPercent = clamped;
+        targetProgress = clamped / 100f;
         if (!animationsEnabled) progress = targetProgress;
         start();
         invalidate();
@@ -127,7 +132,7 @@ public class SkewLoaderView extends View {
     }
 
     public void start() {
-        if (!running) {
+        if (!running && getVisibility() == VISIBLE) {
             running = true;
             if (startTimeMs == 0) startTimeMs = System.currentTimeMillis();
             if (animationsEnabled) postInvalidateOnAnimation();
@@ -148,6 +153,12 @@ public class SkewLoaderView extends View {
     protected void onDetachedFromWindow() {
         stop();
         super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) start(); else stop();
     }
 
     @Override
@@ -265,8 +276,18 @@ public class SkewLoaderView extends View {
         strokePaint.setStrokeWidth(Math.max(dp(2.2f), barH * 0.18f));
         canvas.drawPath(barPath, strokePaint);
 
-        if (running && animationsEnabled && getVisibility() == VISIBLE) {
-            postInvalidateOnAnimation();
+        // Berhenti total bila mode tentu sudah mencapai target, dan
+        // batasi animasi ke ~30fps agar tidak membakar CPU/GPU.
+        boolean settled = !indeterminate && progress == targetProgress;
+        if (settled) running = false;
+        if (running && animationsEnabled && isShown()) {
+            long elapsed = now - lastFrameMs;
+            lastFrameMs = now;
+            if (elapsed >= 33) {
+                postInvalidateDelayed(33);
+            } else {
+                postInvalidateDelayed(33 - elapsed);
+            }
         }
     }
 }

@@ -1,9 +1,9 @@
 {
-  "versionCode": 11,
-  "versionName": "2.0",
+  "versionCode": 12,
+  "versionName": "2.1",
   "apkUrl": "https://raw.githubusercontent.com/jiyora-official/estte-browser/main/EstteBrowser.apk.b64",
   "encoding": "base64",
-  "sha256": "eb93f276c12a58ab9f55df0ee36912c80a7637c18c538e75dfdbf4cf30a97146",
-  "changelog": "- Latar baru elegan: putih bersih dengan gelombang abu lembut di sudut kiri atas dan kanan bawah, garis lengkung tipis, dan titik halftone memudar.\n- Berlaku di halaman awal, layar pembuka, pengalih tab, mode baca, dan menu; mode gelap varian arang yang selaras.\n- Fitur, keamanan, dan update mandiri tetap sama.",
+  "sha256": "7ac71cce416c14326ddd20fe4036b26c45b2f023e79dc67a226e0ca18e922b71",
+  "changelog": "- Perbaikan HP panas: tab dan profil latar dihentikan (JS/media/timer pause), background elegan di-cache, animasi loading dibatasi ~30fps dan berhenti saat tidak terlihat.\n- Perbaikan force close: renderer WebView yang crash kini dipulihkan, dialog aman saat aplikasi ditutup, dan callback update tidak lagi menampilkan dialog setelah activity selesai.\n- Kerja berulang dikurangi: progres, penyimpanan tab, riwayat, saran pencarian, dan pemblokir pelacak lebih hemat.",
   "mandatory": false
 }

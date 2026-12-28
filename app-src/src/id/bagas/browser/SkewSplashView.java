@@ -27,6 +27,7 @@ public class SkewSplashView extends View {
     private Bitmap logo;
     private long startTimeMs;
     private boolean running;
+    private int loaderMeasuredW, loaderMeasuredH;
 
     public SkewSplashView(Context context, boolean dark) {
         super(context);
@@ -88,9 +89,24 @@ public class SkewSplashView extends View {
     }
 
     @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) {
+            running = true;
+            loader.start();
+            if (animationsEnabled) postInvalidateDelayed(33);
+        } else {
+            running = false;
+            loader.stop();
+        }
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         running = false;
         loader.stop();
+        if (logo != null && !logo.isRecycled()) logo.recycle();
+        logo = null;
         super.onDetachedFromWindow();
     }
 
@@ -144,10 +160,14 @@ public class SkewSplashView extends View {
         float loaderTop = centerY - dp(6);
         canvas.save();
         canvas.translate(loaderLeft, loaderTop);
-        loader.measure(
-                MeasureSpec.makeMeasureSpec((int) loaderW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec((int) loaderH, MeasureSpec.EXACTLY));
-        loader.layout(0, 0, (int) loaderW, (int) loaderH);
+        if (loaderMeasuredW != (int) loaderW || loaderMeasuredH != (int) loaderH) {
+            loaderMeasuredW = (int) loaderW;
+            loaderMeasuredH = (int) loaderH;
+            loader.measure(
+                    MeasureSpec.makeMeasureSpec(loaderMeasuredW, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(loaderMeasuredH, MeasureSpec.EXACTLY));
+            loader.layout(0, 0, loaderMeasuredW, loaderMeasuredH);
+        }
         loader.draw(canvas);
         canvas.restore();
 
@@ -161,7 +181,7 @@ public class SkewSplashView extends View {
         paint.setColor(dark ? Color.rgb(226, 230, 238) : Color.rgb(92, 102, 118));
         canvas.drawText("Estte Browser", cx, loaderTop + loaderH + dp(30), paint);
 
-        if (running && animationsEnabled) postInvalidateOnAnimation();
+        if (running && animationsEnabled && isShown()) postInvalidateDelayed(33);
     }
 
 }
