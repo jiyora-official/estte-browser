@@ -2,8 +2,29 @@
 
 Browser Android umum yang sederhana dan aman — untuk pencarian apa saja,
 dengan pintasan umum Google, YouTube, Wikipedia, dan Berita.
-Nama paket: `id.bagas.browser`, versi **1.8** (versionCode 9),
+Nama paket: `id.bagas.browser`, versi **1.9** (versionCode 10),
 Android 9.0 (API 28) ke atas.
+
+## Rincian update v1.9 — update mandiri tanpa unggah manual
+
+- **Aplikasi kini bisa update sendiri sepenuhnya**: pengunduh update
+  mendukung `apkUrl` yang menunjuk berkas `.b64` (APK dalam base64)
+  di repository GitHub, men-decode-nya di penyimpanan internal
+  aplikasi, lalu membuka installer Android seperti sebelumnya.
+  Deteksi dari akhiran `.b64` pada URL atau field manifest
+  `"encoding": "base64"`. `apkUrl` APK langsung tetap didukung.
+- **Manifest format baru**: `update.json` kini membawa `"sha256"`
+  (SHA-256 APK hasil decode) dan `"encoding": "base64"`, dengan
+  `apkUrl` menunjuk
+  `https://raw.githubusercontent.com/jiyora-official/estte-browser/main/EstteBrowser.apk.b64`.
+  Aplikasi memverifikasi SHA-256 setelah decode; bila tidak cocok,
+  install dibatalkan dan pesan gagal ditampilkan. Progres unduh
+  tetap memakai bilah SkewLoader.
+- Alur rilis berikutnya: cukup unggah `EstteBrowser.apk.b64` dan
+  `update.json` baru ke repository (bisa lewat connector), popup
+  update di aplikasi bekerja sendiri — pengguna tidak perlu lagi
+  mengunggah APK manual. Android tetap meminta konfirmasi install.
+- Fitur, tampilan elegan v1.8, keamanan, dan izin tidak berubah.
 
 ## Rincian update v1.8 — desain ulang elegan menyeluruh
 

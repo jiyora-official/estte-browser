@@ -95,6 +95,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Executors;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
@@ -4171,13 +4172,15 @@ public class MainActivity extends Activity {
                 final int remoteCode = manifest.optInt("versionCode", 0);
                 final String remoteName = manifest.optString("versionName", "");
                 final String apkUrl = manifest.optString("apkUrl", "");
+                final String encoding = manifest.optString("encoding", "");
+                final String sha256 = manifest.optString("sha256", "");
                 final String changelog = manifest.optString("changelog", "");
                 final boolean mandatory = manifest.optBoolean("mandatory", false);
                 runOnUiThread(() -> {
                     if (remoteCode > installedVersionCode()) {
                         int skipped = prefs.getInt(KEY_SKIPPED_VERSION, 0);
                         if (!manual && !mandatory && remoteCode == skipped) return;
-                        showUpdatePopup(remoteCode, remoteName, apkUrl, changelog, mandatory);
+                        showUpdatePopup(remoteCode, remoteName, apkUrl, changelog, mandatory, encoding, sha256);
                     } else if (manual) {
                         showToast("Sudah versi terbaru (v"
                                 + installedVersionName() + ")", false);
@@ -4212,7 +4215,8 @@ public class MainActivity extends Activity {
     }
 
     private void showUpdatePopup(final int remoteCode, String remoteName,
-            final String apkUrl, String changelog, boolean mandatory) {
+            final String apkUrl, String changelog, boolean mandatory,
+            final String encoding, final String sha256) {
         String versionLabel = remoteName.isEmpty() ? ("versionCode " + remoteCode)
                 : ("v" + remoteName);
         String message = "Versi terpasang: v" + installedVersionName() + "\n\n"
@@ -4222,7 +4226,7 @@ public class MainActivity extends Activity {
         AlertDialog.Builder builder = dialog()
                 .setTitle("Update tersedia: Estte Browser " + versionLabel)
                 .setMessage(message)
-                .setPositiveButton("Update sekarang", (d, w) -> downloadAndInstall(apkUrl))
+                .setPositiveButton("Update sekarang", (d, w) -> downloadAndInstall(apkUrl, encoding, sha256))
                 .setNegativeButton("Nanti", null);
         if (!mandatory) {
             builder.setNeutralButton("Lewati versi ini", (d, w) ->
@@ -4234,7 +4238,7 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void downloadAndInstall(final String apkUrl) {
+    private void downloadAndInstall(final String apkUrl, final String encoding, final String sha256) {
         if (apkUrl == null || !apkUrl.toLowerCase().startsWith("https://")) {
             showToast("URL APK update harus HTTPS", true);
             return;
@@ -4264,11 +4268,25 @@ public class MainActivity extends Activity {
         progress.setCanceledOnTouchOutside(false);
         progress.show();
 
+        // Update mandiri: apkUrl boleh menunjuk berkas .b64 (base64 APK)
+        // yang bisa diunggah lewat connector GitHub tanpa unggahan manual.
+        String urlPath = apkUrl;
+        int queryAt = urlPath.indexOf('?');
+        if (queryAt >= 0) urlPath = urlPath.substring(0, queryAt);
+        final boolean base64 = "base64".equalsIgnoreCase(
+                encoding == null ? "" : encoding.trim())
+                || urlPath.toLowerCase(Locale.US).endsWith(".b64");
+        final String expectedSha = sha256 == null ? "" : sha256.trim().toLowerCase(Locale.US);
+
         new Thread(() -> {
+            File out = null;
+            File temp = null;
             try {
                 File dir = new File(getCacheDir(), "updates");
                 if (!dir.exists()) dir.mkdirs();
-                final File out = new File(dir, "EstteBrowser-update.apk");
+                out = new File(dir, "EstteBrowser-update.apk");
+                temp = new File(dir, base64
+                        ? "EstteBrowser-update.apk.b64" : "EstteBrowser-update.tmp");
                 HttpURLConnection conn =
                         (HttpURLConnection) new URL(apkUrl).openConnection();
                 conn.setConnectTimeout(15000);
@@ -4278,7 +4296,7 @@ public class MainActivity extends Activity {
                     if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
                     int total = conn.getContentLength();
                     InputStream in = conn.getInputStream();
-                    FileOutputStream fos = new FileOutputStream(out);
+                    FileOutputStream fos = new FileOutputStream(temp);
                     byte[] buffer = new byte[8192];
                     long downloaded = 0;
                     int read;
@@ -4298,11 +4316,43 @@ public class MainActivity extends Activity {
                 } finally {
                     conn.disconnect();
                 }
+                // Decode base64 (bila perlu) sambil menghitung SHA-256 APK.
+                runOnUiThread(() -> updatePct.setText("Memeriksa berkas update…"));
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                InputStream raw = new FileInputStream(temp);
+                InputStream decoded = base64
+                        ? java.util.Base64.getMimeDecoder().wrap(raw) : raw;
+                FileOutputStream apkOut = new FileOutputStream(out);
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = decoded.read(buffer)) != -1) {
+                    apkOut.write(buffer, 0, read);
+                    digest.update(buffer, 0, read);
+                }
+                apkOut.close();
+                decoded.close();
+                temp.delete();
+                StringBuilder hex = new StringBuilder();
+                for (byte b : digest.digest()) {
+                    hex.append(String.format(Locale.US, "%02x", b & 0xff));
+                }
+                if (!expectedSha.isEmpty() && !expectedSha.equals(hex.toString())) {
+                    out.delete();
+                    runOnUiThread(() -> {
+                        progress.dismiss();
+                        showToast("Update dibatalkan: berkas tidak cocok "
+                                + "(SHA-256 berbeda). Coba lagi nanti.", true);
+                    });
+                    return;
+                }
+                final File ready = out;
                 runOnUiThread(() -> {
                     progress.dismiss();
-                    installApk(out);
+                    installApk(ready);
                 });
             } catch (Exception e) {
+                if (temp != null) temp.delete();
+                if (out != null) out.delete();
                 runOnUiThread(() -> {
                     progress.dismiss();
                     showToast("Unduhan update gagal", true);
