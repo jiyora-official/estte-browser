@@ -2,8 +2,39 @@
 
 Browser Android umum yang sederhana dan aman — untuk pencarian apa saja,
 dengan pintasan umum Google, YouTube, Wikipedia, dan Berita.
-Nama paket: `id.bagas.browser`, versi **2.1** (versionCode 12),
+Nama paket: `id.bagas.browser`, versi **2.2** (versionCode 13),
 Android 9.0 (API 28) ke atas.
+
+## Rincian update v2.2 — perbaikan bilah loading ganda & audit detail
+
+Dari tangkapan layar pengguna: dua bilah SkewLoader raksasa bertumpuk
+dengan teks "Loading.." besar dan halaman kosong putih.
+
+- **Satu indikator loading saja**: indikator pull-to-refresh berteks
+  besar dihapus; progres halaman, pull-to-refresh, dan unduhan kini
+  memakai satu bilah SkewLoader ramping (5dp, lebar penuh, tanpa teks)
+  menempel di bawah toolbar. Teks "Loading..." hanya di layar pembuka
+  dan dialog unduhan update.
+- **Pull-to-refresh lebih ketat**: hanya tarikan sungguhan dari dekat
+  atas saat halaman tidak sedang dimuat, tidak lagi terpicu saat
+  scroll/mengetik dan menumpuk indikator kedua.
+- **Halaman kosong diperbaiki**: tab dari halaman awal sebelumnya
+  dimuat dalam keadaan WebView terjeda (onPause) sehingga tampil
+  kosong dengan progres macet. Tab aktif kini selalu di-resume
+  (resumeTimers + onResume) sebelum memuat, memuat ulang, dan saat
+  berpindah tab. Loader hilang saat onPageFinished, progres 100,
+  atau error halaman utama, dan tidak terbawa antar-tab.
+- **Audit detail seluruh kode**: cache nama/warna profil (tidak lagi
+  baca disk tiap panggilan menu/dialog), executor biometrik memakai
+  thread utama (tidak ada thread bocor tiap prompt), dialog PIN/
+  update/progres aman dari BadToken, daftar riwayat/bookmark dibatasi
+  100 baris tampil, daftar bacaan maks 200, nama berkas unduhan
+  divalidasi kanonis, manifest update maks 256KB, unduhan update
+  maks 64MB dengan progres di-throttle, installer tidak dibuka
+  setelah activity selesai, ekspor/impor bookmark aman dari stream
+  kosong, cache background elegan menyimpan 4 ukuran (tidak saling
+  mengusir), dan alokasi onDraw ikon/background dikurangi.
+- Fitur, tampilan v2.1, keamanan, dan izin tidak berubah.
 
 ## Rincian update v2.1 — perbaikan panas & force close
 

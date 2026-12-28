@@ -44,47 +44,57 @@ public class ElegantBackground extends Drawable {
         canvas.save();
         canvas.translate(getBounds().left, getBounds().top);
         if (cornerRadiusDp > 0) {
-            Path clip = new Path();
+            clipPath.reset();
             float r = cornerRadiusDp * density;
-            clip.addRoundRect(0, 0, w, h,
+            clipPath.addRoundRect(0, 0, w, h,
                     new float[]{r, r, 0, 0, 0, 0, 0, 0}, Path.Direction.CW);
-            canvas.clipPath(clip);
+            canvas.clipPath(clipPath);
         }
         drawScene(canvas, w, h, dark, density);
         canvas.restore();
     }
 
-    // Cache bitmap hasil render: menggambar gelombang + ratusan titik
-    // halftone setiap frame (scroll halaman awal, animasi splash) sangat
-    // mahal dan membuat HP panas. Scene dirender sekali per ukuran/tema
-    // (diskalakan maks ~1600px sisi terpanjang), lalu bitmap digambar.
-    private static Bitmap cachedBitmap;
-    private static int cachedW, cachedH;
-    private static boolean cachedDark;
+    // Cache bitmap hasil render (maks 4 ukuran): menggambar gelombang +
+    // ratusan titik halftone setiap frame sangat mahal. Satu entri saja
+    // membuat halaman awal/menu/splash yang beda ukuran saling mengusir
+    // cache dan render ulang terus; kini beberapa ukuran disimpan.
+    private static final java.util.LinkedHashMap<String, Bitmap> CACHE =
+            new java.util.LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(
+                        java.util.Map.Entry<String, Bitmap> eldest) {
+                    if (size() > 4) {
+                        Bitmap b = eldest.getValue();
+                        if (b != null && !b.isRecycled()) b.recycle();
+                        return true;
+                    }
+                    return false;
+                }
+            };
+    private static final Paint BITMAP_PAINT = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private static final android.graphics.RectF BITMAP_DST =
+            new android.graphics.RectF();
+    private final Path clipPath = new Path();
 
     /** Gambar latar elegan memenuhi area w x h. Dipakai juga splash. */
     public static synchronized void drawScene(Canvas canvas, float w, float h,
             boolean dark, float density) {
         int iw = Math.max(1, Math.round(w));
         int ih = Math.max(1, Math.round(h));
-        if (cachedBitmap == null || cachedBitmap.isRecycled()
-                || cachedW != iw || cachedH != ih || cachedDark != dark) {
+        String key = iw + "x" + ih + (dark ? "d" : "l");
+        Bitmap bmp = CACHE.get(key);
+        if (bmp == null || bmp.isRecycled()) {
             float scale = Math.min(1f, 1600f / Math.max(iw, ih));
             int bw = Math.max(1, Math.round(iw * scale));
             int bh = Math.max(1, Math.round(ih * scale));
-            Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(bmp);
             if (scale != 1f) c.scale(scale, scale);
             drawSceneUncached(c, iw, ih, dark, density);
-            if (cachedBitmap != null && !cachedBitmap.isRecycled()) {
-                cachedBitmap.recycle();
-            }
-            cachedBitmap = bmp;
-            cachedW = iw; cachedH = ih; cachedDark = dark;
+            CACHE.put(key, bmp);
         }
-        canvas.drawBitmap(cachedBitmap, null,
-                new android.graphics.RectF(0, 0, w, h),
-                new Paint(Paint.FILTER_BITMAP_FLAG));
+        BITMAP_DST.set(0, 0, w, h);
+        canvas.drawBitmap(bmp, null, BITMAP_DST, BITMAP_PAINT);
     }
 
     private static void drawSceneUncached(Canvas canvas, float w, float h,

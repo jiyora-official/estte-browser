@@ -20,6 +20,8 @@ public class IconView extends View {
     private int color = Color.BLACK;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF tmpRect = new RectF();
+    private final Path tmpPath = new Path();
 
     public IconView(Context context, String name, int color) {
         super(context);
@@ -51,16 +53,19 @@ public class IconView extends View {
     }
 
     private void rect(Canvas c, float l, float t, float r, float b, float rad) {
-        c.drawRoundRect(new RectF(x(l), x(t), x(r), x(b)), x(rad), x(rad), stroke);
+        tmpRect.set(x(l), x(t), x(r), x(b));
+        c.drawRoundRect(tmpRect, x(rad), x(rad), stroke);
     }
 
     private void arc(Canvas c, float l, float t, float r, float b,
                      float start, float sweep) {
-        c.drawArc(new RectF(x(l), x(t), x(r), x(b)), start, sweep, false, stroke);
+        tmpRect.set(x(l), x(t), x(r), x(b));
+        c.drawArc(tmpRect, start, sweep, false, stroke);
     }
 
     private void path(Canvas c, float[][] pts, boolean close, boolean filled) {
-        Path p = new Path();
+        Path p = tmpPath;
+        p.reset();
         p.moveTo(x(pts[0][0]), x(pts[0][1]));
         for (int i = 1; i < pts.length; i++) p.lineTo(x(pts[i][0]), x(pts[i][1]));
         if (close) p.close();

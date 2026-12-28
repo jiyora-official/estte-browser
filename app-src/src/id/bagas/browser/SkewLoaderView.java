@@ -36,6 +36,7 @@ public class SkewLoaderView extends View {
 
     private boolean dark;
     private boolean showText;
+    private boolean fullWidth;
     private boolean indeterminate = true;
     private float progress;        // 0..1 yang sedang digambar
     private float targetProgress;  // 0..1 tujuan (mode tentu)
@@ -91,6 +92,12 @@ public class SkewLoaderView extends View {
         textPaint.setColor(dark ? Color.rgb(245, 240, 232) : Color.rgb(20, 18, 16));
         bgPaint.setColor(dark ? Color.argb(120, 255, 255, 255)
                 : Color.argb(235, 255, 255, 255));
+    }
+
+    /** Bilah selebar view (indikator halaman ramping di bawah toolbar). */
+    public void setFullWidth(boolean full) {
+        fullWidth = full;
+        invalidate();
     }
 
     public void setShowText(boolean show) {
@@ -198,7 +205,8 @@ public class SkewLoaderView extends View {
 
         float w = getWidth();
         float pad = dp(6);
-        float barW = Math.min(w - pad * 2, dp(330));
+        float barW = fullWidth ? Math.max(dp(40), w - pad * 2)
+                : Math.min(w - pad * 2, dp(330));
         float barH = dp(barHeightDp);
         float textH = showText ? dp(textSizeDp) * 1.25f : 0f;
         float cx = w / 2f;
@@ -216,8 +224,9 @@ public class SkewLoaderView extends View {
         }
 
         // Kemiringan bergoyang halus seperti pratinjau yang disetujui.
-        float skew = dp(9) + (animationsEnabled
-                ? (float) Math.sin(phase * Math.PI * 4) * dp(2.2f) : 0f);
+        float skewBase = fullWidth ? dp(4) : dp(9);
+        float skew = skewBase + (animationsEnabled
+                ? (float) Math.sin(phase * Math.PI * 4) * dp(fullWidth ? 0.8f : 2.2f) : 0f);
         float x0 = cx - barW / 2f;
         float x1 = cx + barW / 2f;
         float y0 = barTop;
@@ -253,7 +262,7 @@ public class SkewLoaderView extends View {
             shown = progress;
         }
 
-        float inset = Math.max(dp(2.5f), barH * 0.2f);
+        float inset = Math.min(Math.max(dp(1f), barH * 0.2f), barH * 0.32f);
         float innerW = barW - inset * 2;
         float fillW = innerW * shown;
         if (fillW > dp(2)) {
@@ -273,7 +282,7 @@ public class SkewLoaderView extends View {
             canvas.restore();
         }
 
-        strokePaint.setStrokeWidth(Math.max(dp(2.2f), barH * 0.18f));
+        strokePaint.setStrokeWidth(Math.max(dp(1f), Math.min(dp(2.2f), barH * 0.22f)));
         canvas.drawPath(barPath, strokePaint);
 
         // Berhenti total bila mode tentu sudah mencapai target, dan

@@ -1,9 +1,9 @@
 {
-  "versionCode": 12,
-  "versionName": "2.1",
+  "versionCode": 13,
+  "versionName": "2.2",
   "apkUrl": "https://raw.githubusercontent.com/jiyora-official/estte-browser/main/EstteBrowser.apk.b64",
   "encoding": "base64",
-  "sha256": "7ac71cce416c14326ddd20fe4036b26c45b2f023e79dc67a226e0ca18e922b71",
-  "changelog": "- Perbaikan HP panas: tab dan profil latar dihentikan (JS/media/timer pause), background elegan di-cache, animasi loading dibatasi ~30fps dan berhenti saat tidak terlihat.\n- Perbaikan force close: renderer WebView yang crash kini dipulihkan, dialog aman saat aplikasi ditutup, dan callback update tidak lagi menampilkan dialog setelah activity selesai.\n- Kerja berulang dikurangi: progres, penyimpanan tab, riwayat, saran pencarian, dan pemblokir pelacak lebih hemat.",
+  "sha256": "1a6c98297b56570c1adabbcd436debb64c012ed6fc3ab333cab0231b51683db6",
+  "changelog": "- Perbaikan dua bilah loading raksasa bertumpuk: kini hanya satu bilah SkewLoader ramping di bawah toolbar, tanpa teks Loading besar.\n- Perbaikan halaman kosong putih: tab aktif selalu dijalankan sebelum memuat halaman.\n- Audit detail seluruh kode: cache profil dan background, dialog dan biometrik lebih aman, batas ukuran manifest/unduhan update, dan kerja latar dikurangi.",
   "mandatory": false
 }
