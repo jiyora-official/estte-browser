@@ -41,8 +41,8 @@ public class SkewSplashView extends View {
         loader = new SkewLoaderView(context);
         loader.setDark(dark);
         loader.setShowText(true);
-        loader.setTextSizeDp(30);
-        loader.setBarHeightDp(22);
+        loader.setTextSizeDp(27);
+        loader.setBarHeightDp(20);
         loader.setIndeterminate();
         setClickable(true);
         setContentDescription("Memuat Estte Browser");
@@ -135,7 +135,7 @@ public class SkewSplashView extends View {
 
         // Logo ukuran sedang-ramping, denyut + naik-turun pelan.
         Bitmap bmp = logoBitmap();
-        float logoSize = Math.min(dp(118), w * 0.34f);
+        float logoSize = Math.min(dp(104), w * 0.30f);
         if (bmp != null) {
             float pulse = animationsEnabled
                     ? 1f + 0.02f * (float) Math.sin(phase * Math.PI * 4) : 1f;
@@ -143,11 +143,19 @@ public class SkewSplashView extends View {
             float bob = animationsEnabled
                     ? (float) Math.sin(phase * Math.PI * 4) * dp(3.5f) : 0f;
             float top = centerY - dp(150) + bob;
-            // Bayangan lembut di bawah logo.
+            // Kartu lingkaran lembut di belakang logo + bayangan halus.
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.argb(dark ? 70 : 42, 60, 40, 20));
-            canvas.drawOval(new RectF(cx - size * 0.36f, top + size * 0.92f,
-                    cx + size * 0.36f, top + size * 1.02f), paint);
+            paint.setColor(Color.argb(dark ? 56 : 34, 60, 40, 20));
+            canvas.drawCircle(cx, top + size / 2 + dp(5), size * 0.66f, paint);
+            paint.setColor(dark ? Color.argb(215, 52, 46, 76)
+                    : Color.argb(225, 255, 252, 246));
+            canvas.drawCircle(cx, top + size / 2, size * 0.66f, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.2f, dp(1)));
+            paint.setColor(dark ? Color.argb(90, 216, 178, 120)
+                    : Color.argb(60, 121, 85, 52));
+            canvas.drawCircle(cx, top + size / 2, size * 0.66f, paint);
+            paint.setStyle(Paint.Style.FILL);
             RectF dst = new RectF(cx - size / 2, top, cx + size / 2, top + size);
             canvas.drawBitmap(bmp, null, dst, paint);
         }
@@ -170,8 +178,10 @@ public class SkewSplashView extends View {
         // Nama aplikasi kecil di bawah bilah.
         paint.setStyle(Paint.Style.FILL);
         paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(SkewLoaderView.kalam(getContext()));
-        paint.setTextSize(dp(19));
+        paint.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+        paint.setLetterSpacing(0.08f);
+        paint.setTextSize(dp(16));
         paint.setColor(dark ? Color.rgb(222, 214, 236) : Color.rgb(88, 66, 44));
         canvas.drawText("Estte Browser", cx, loaderTop + loaderH + dp(30), paint);
 

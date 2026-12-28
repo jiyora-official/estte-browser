@@ -2,8 +2,15 @@ package id.bagas.browser;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.DownloadManager;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Typeface;
+import android.graphics.drawable.RippleDrawable;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.ListView;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.CancellationSignal;
 import android.util.Base64;
@@ -161,6 +168,17 @@ public class MainActivity extends Activity {
     // palet tema aktif (diisi applyThemePalette)
     private boolean darkTheme;
     private int colText, colSubText, colCard, colCardStroke, colFieldBg;
+    private int colSheet, colDanger, colRipple;
+    private FrameLayout rootFrame;
+    private TextView toastView;
+    private final Runnable hideToast = () -> {
+        if (toastView != null) toastView.animate().alpha(0f).setDuration(220)
+                .withEndAction(() -> {
+                    if (toastView != null && toastView.getParent() != null)
+                        ((ViewGroup) toastView.getParent()).removeView(toastView);
+                    toastView = null;
+                }).start();
+    };
     private int[] colToolbar, colBatik;
 
     /** Nomor profil akun (1-5). Profil 1 = proses utama, data lama v1.0/v1.1. */
@@ -239,12 +257,12 @@ public class MainActivity extends Activity {
         GradientDrawable pillBg = new GradientDrawable();
         pillBg.setColor(colFieldBg);
         pillBg.setCornerRadius(dp(24));
+        pillBg.setStroke(dp(1), colCardStroke);
         pill.setBackground(pillBg);
-        pill.setElevation(dp(1));
-        TextView lockIcon = new TextView(this);
-        lockIcon.setText("\uD83D\uDD12");
-        lockIcon.setTextSize(13);
-        lockIcon.setPadding(dp(12), 0, dp(2), 0);
+        pill.setElevation(dp(2));
+        IconView lockIcon = new IconView(this, "lock", colSubText);
+        lockIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+        lockIcon.setPadding(dp(9), dp(7), dp(1), dp(7));
         pill.addView(lockIcon);
         pill.addView(addressBar);
         // Ketuk di mana saja pada pil alamat: fokus + keyboard + pilih semua.
@@ -259,14 +277,15 @@ public class MainActivity extends Activity {
         tabsButton.setTextSize(14);
         GradientDrawable tabsBg = new GradientDrawable();
         tabsBg.setColor(Color.TRANSPARENT);
-        tabsBg.setCornerRadius(dp(7));
-        tabsBg.setStroke(dp(2), colText);
+        tabsBg.setCornerRadius(dp(10));
+        tabsBg.setStroke(dp(1), colSubText);
         tabsButton.setBackground(tabsBg);
         LinearLayout.LayoutParams tabsLp = new LinearLayout.LayoutParams(dp(34), dp(34));
         tabsLp.setMargins(dp(2), 0, dp(2), 0);
         tabsButton.setLayoutParams(tabsLp);
         tabsButton.setOnClickListener(v -> showTabList());
-        Button menuBtn = toolButton("⋮");
+        View menuBtn = iconToolButton("dots", colText);
+        menuBtn.setContentDescription("Menu");
         menuBtn.setOnClickListener(v -> showMenu());
 
         profileButton = toolButton(profileShortLabel());
@@ -282,7 +301,7 @@ public class MainActivity extends Activity {
         // Saran lokal (riwayat + bookmark profil aktif) saat mengetik.
         suggestionBox = new LinearLayout(this);
         suggestionBox.setOrientation(LinearLayout.VERTICAL);
-        suggestionBox.setBackgroundColor(colCard);
+        suggestionBox.setBackground(roundedBg(colSheet, 0, 0));
         suggestionBox.setElevation(dp(6));
         suggestionBox.setVisibility(View.GONE);
         root.addView(suggestionBox, new LinearLayout.LayoutParams(
@@ -325,6 +344,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         FrameLayout frame = new FrameLayout(this);
+        rootFrame = frame;
         frame.addView(root, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -398,6 +418,9 @@ public class MainActivity extends Activity {
             colCard = Color.argb(235, 44, 40, 62);
             colCardStroke = Color.argb(110, 196, 164, 110);
             colFieldBg = Color.argb(245, 52, 48, 72);
+            colSheet = Color.rgb(38, 34, 54);
+            colDanger = Color.rgb(255, 138, 128);
+            colRipple = Color.argb(46, 220, 205, 255);
             colToolbar = new int[]{Color.rgb(46, 38, 58), Color.rgb(34, 36, 64)};
             colBatik = new int[]{Color.rgb(40, 34, 54), Color.rgb(52, 42, 56),
                     Color.rgb(30, 34, 62)};
@@ -407,6 +430,9 @@ public class MainActivity extends Activity {
             colCard = Color.argb(228, 255, 252, 246);
             colCardStroke = Color.argb(70, 121, 85, 52);
             colFieldBg = Color.argb(242, 255, 255, 255);
+            colSheet = Color.rgb(255, 251, 243);
+            colDanger = Color.rgb(178, 44, 38);
+            colRipple = Color.argb(38, 121, 85, 52);
             colToolbar = new int[]{Color.rgb(250, 243, 230), Color.rgb(232, 222, 240)};
             colBatik = new int[]{Color.rgb(252, 246, 233), Color.rgb(244, 231, 211),
                     Color.rgb(226, 224, 240)};
@@ -414,9 +440,203 @@ public class MainActivity extends Activity {
     }
 
     private AlertDialog.Builder dialog() {
-        return new AlertDialog.Builder(this, darkTheme
-                ? android.R.style.Theme_Material_Dialog_Alert
-                : android.R.style.Theme_Material_Light_Dialog_Alert);
+        return new ModernBuilder();
+    }
+
+    /** Builder dialog modern: kartu membulat besar, bayangan lembut,
+     *  tombol pil, daftar lega — sama di semua dialog aplikasi. */
+    private class ModernBuilder extends AlertDialog.Builder {
+        ModernBuilder() {
+            super(MainActivity.this, darkTheme
+                    ? android.R.style.Theme_Material_Dialog_Alert
+                    : android.R.style.Theme_Material_Light_Dialog_Alert);
+        }
+        @Override public AlertDialog create() {
+            AlertDialog d = super.create();
+            d.setOnShowListener(x -> styleDialog(d));
+            return d;
+        }
+        @Override public AlertDialog show() {
+            AlertDialog d = create();
+            d.show();
+            return d;
+        }
+    }
+
+    private GradientDrawable roundedBg(int color, int radiusDp, int strokeColor) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(radiusDp));
+        if (strokeColor != 0) bg.setStroke(dp(1), strokeColor);
+        return bg;
+    }
+
+    private RippleDrawable rippleBg(int radiusDp) {
+        GradientDrawable content = roundedBg(Color.TRANSPARENT, radiusDp, 0);
+        return new RippleDrawable(ColorStateList.valueOf(colRipple), content, content);
+    }
+
+    private boolean animationsEnabled() {
+        try {
+            return android.provider.Settings.Global.getFloat(getContentResolver(),
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f;
+        } catch (Exception e) { return true; }
+    }
+
+    private void styleDialog(AlertDialog d) {
+        try {
+            Window w = d.getWindow();
+            if (w != null) {
+                GradientDrawable bg = new GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        darkTheme ? new int[]{Color.rgb(44, 39, 62), Color.rgb(36, 34, 54)}
+                                : new int[]{Color.rgb(255, 253, 248), Color.rgb(250, 242, 230)});
+                bg.setCornerRadius(dp(28));
+                bg.setStroke(dp(1), colCardStroke);
+                w.setBackgroundDrawable(bg);
+                w.setDimAmount(0.45f);
+                int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+                w.setLayout(Math.min(width, dp(560)),
+                        WindowManager.LayoutParams.WRAP_CONTENT);
+                if (animationsEnabled()) {
+                    View decor = w.getDecorView();
+                    decor.setAlpha(0f);
+                    decor.setTranslationY(dp(14));
+                    decor.animate().alpha(1f).translationY(0).setDuration(220).start();
+                }
+            }
+            int accent = profileColor(profileIndex());
+            Button pos = d.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (pos != null) stylePillButton(pos, true, accent);
+            Button neg = d.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (neg != null) stylePillButton(neg, false, accent);
+            Button neu = d.getButton(AlertDialog.BUTTON_NEUTRAL);
+            if (neu != null) stylePillButton(neu, false, accent);
+            View title = d.findViewById(getResources().getIdentifier(
+                    "alertTitle", "id", "android"));
+            if (title instanceof TextView) {
+                TextView tv = (TextView) title;
+                tv.setTextColor(colText);
+                tv.setTextSize(19);
+                tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            }
+            View msg = d.findViewById(android.R.id.message);
+            if (msg instanceof TextView) {
+                ((TextView) msg).setTextColor(colSubText);
+                ((TextView) msg).setTextSize(15);
+                ((TextView) msg).setLineSpacing(dp(2), 1.12f);
+            }
+            View list = d.findViewById(android.R.id.list);
+            if (list instanceof ListView) {
+                ListView lv = (ListView) list;
+                lv.setDivider(new android.graphics.drawable.ColorDrawable(colCardStroke));
+                lv.setDividerHeight(dp(1));
+                lv.setSelector(rippleBg(14));
+                lv.setPadding(dp(8), dp(6), dp(8), dp(6));
+                lv.setClipToPadding(false);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private void stylePillButton(Button b, boolean filled, int accent) {
+        b.setAllCaps(false);
+        b.setTextSize(15);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setPadding(dp(18), dp(10), dp(18), dp(10));
+        GradientDrawable bg = roundedBg(filled ? accent : Color.TRANSPARENT, 22,
+                filled ? 0 : colCardStroke);
+        b.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(filled ? Color.argb(60, 255, 255, 255) : colRipple),
+                bg, bg));
+        b.setTextColor(filled ? Color.WHITE : colText);
+        b.setElevation(filled ? dp(2) : 0);
+    }
+
+    /** Tombol ikon vektor bundar dengan ripple, pengganti tombol emoji. */
+    private View iconToolButton(String icon, int color) {
+        IconView v = new IconView(this, icon, color);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        v.setPadding(dp(9), dp(9), dp(9), dp(9));
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(Color.TRANSPARENT);
+        v.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(colRipple), circle, circle));
+        v.setClickable(true);
+        v.setFocusable(true);
+        return v;
+    }
+
+    /** Keadaan kosong elegan: ikon vektor besar, judul, keterangan. */
+    private LinearLayout emptyState(String icon, String title, String subtitle) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(28), dp(34), dp(28), dp(34));
+        FrameLayout ring = new FrameLayout(this);
+        GradientDrawable ringBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                darkTheme ? new int[]{Color.rgb(58, 50, 82), Color.rgb(44, 46, 78)}
+                        : new int[]{Color.rgb(250, 238, 218), Color.rgb(228, 228, 246)});
+        ringBg.setShape(GradientDrawable.OVAL);
+        ring.setBackground(ringBg);
+        ring.setElevation(dp(2));
+        IconView iv = new IconView(this, icon, profileColor(profileIndex()));
+        iv.setPadding(dp(20), dp(20), dp(20), dp(20));
+        ring.addView(iv, new FrameLayout.LayoutParams(dp(84), dp(84)));
+        box.addView(ring);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(17);
+        t.setTextColor(colText);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(16), 0, dp(5));
+        box.addView(t);
+        TextView st = new TextView(this);
+        st.setText(subtitle);
+        st.setTextSize(14);
+        st.setTextColor(colSubText);
+        st.setGravity(Gravity.CENTER);
+        st.setLineSpacing(dp(2), 1.12f);
+        box.addView(st);
+        return box;
+    }
+
+    /** Snackbar pil elegan di dalam aplikasi, pengganti toast jadul. */
+    private void showToast(String message, boolean longDuration) {
+        if (rootFrame == null) {
+            Toast.makeText(this, message,
+                    longDuration ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (toastView != null && toastView.getParent() != null) {
+            rootFrame.removeCallbacks(hideToast);
+            ((ViewGroup) toastView.getParent()).removeView(toastView);
+        }
+        TextView tv = new TextView(this);
+        tv.setText(message);
+        tv.setTextSize(14.5f);
+        tv.setTextColor(darkTheme ? Color.rgb(240, 236, 248) : Color.rgb(255, 252, 246));
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(20), dp(12), dp(20), dp(12));
+        tv.setBackground(roundedBg(darkTheme ? Color.rgb(64, 56, 92)
+                : Color.rgb(52, 44, 58), 24, 0));
+        tv.setElevation(dp(8));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        lp.setMargins(dp(24), 0, dp(24), dp(34));
+        tv.setLayoutParams(lp);
+        toastView = tv;
+        rootFrame.addView(tv);
+        if (animationsEnabled()) {
+            tv.setAlpha(0f);
+            tv.setTranslationY(dp(16));
+            tv.animate().alpha(1f).translationY(0).setDuration(240).start();
+        }
+        rootFrame.postDelayed(hideToast, longDuration ? 4200 : 2400);
     }
 
     private void showThemePicker() {
@@ -450,12 +670,26 @@ public class MainActivity extends Activity {
         try {
             logo.setImageResource(R.mipmap.ic_launcher);
         } catch (Exception ignored) { }
-        logo.setLayoutParams(new LinearLayout.LayoutParams(dp(88), dp(88)));
-        home.addView(logo);
+        FrameLayout logoCard = new FrameLayout(this);
+        GradientDrawable logoBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                darkTheme ? new int[]{Color.rgb(58, 50, 82), Color.rgb(40, 42, 74)}
+                        : new int[]{Color.WHITE, Color.rgb(246, 236, 220)});
+        logoBg.setCornerRadius(dp(30));
+        logoBg.setStroke(dp(1), colCardStroke);
+        logoCard.setBackground(logoBg);
+        logoCard.setElevation(dp(4));
+        logo.setLayoutParams(new FrameLayout.LayoutParams(dp(84), dp(84)));
+        logoCard.addView(logo);
+        logoCard.setLayoutParams(new LinearLayout.LayoutParams(dp(104), dp(104)));
+        logoCard.setPadding(dp(10), dp(10), dp(10), dp(10));
+        home.addView(logoCard);
 
         TextView title = new TextView(this);
         title.setText(isIncognito() ? "Mode samaran" : "Estte Browser");
-        title.setTextSize(26);
+        title.setTextSize(27);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setLetterSpacing(0.01f);
         title.setTextColor(colText);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, dp(10), 0, 0);
@@ -493,10 +727,9 @@ public class MainActivity extends Activity {
         searchBg.setStroke(dp(1), colCardStroke);
         searchPill.setBackground(searchBg);
         searchPill.setElevation(dp(3));
-        TextView searchIcon = new TextView(this);
-        searchIcon.setText("\uD83D\uDD0D");
-        searchIcon.setTextSize(16);
-        searchIcon.setPadding(dp(18), 0, dp(4), 0);
+        IconView searchIcon = new IconView(this, "search", colSubText);
+        searchIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
+        searchIcon.setPadding(dp(17), dp(13), dp(5), dp(13));
         searchPill.addView(searchIcon);
         final EditText searchBox = new EditText(this);
         homeSearchBox = searchBox;
@@ -525,19 +758,19 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         scLp.setMargins(0, dp(30), 0, 0);
         shortcuts.setLayoutParams(scLp);
-        shortcuts.addView(shortcutCircle("G", "Google", "https://www.google.com/",
+        shortcuts.addView(shortcutCircle("G", null, "Google", "https://www.google.com/",
                 Color.rgb(66, 133, 244)));
-        shortcuts.addView(shortcutCircle("\u25B6", "YouTube", "https://www.youtube.com/",
+        shortcuts.addView(shortcutCircle(null, "play", "YouTube", "https://www.youtube.com/",
                 Color.rgb(204, 0, 0)));
-        shortcuts.addView(shortcutCircle("W", "Wikipedia", "https://id.wikipedia.org/",
+        shortcuts.addView(shortcutCircle("W", null, "Wikipedia", "https://id.wikipedia.org/",
                 Color.rgb(90, 90, 100)));
-        shortcuts.addView(shortcutCircle("\uD83D\uDCF0", "Berita", "https://www.kompas.com/",
+        shortcuts.addView(shortcutCircle(null, "newspaper", "Berita", "https://www.kompas.com/",
                 Color.rgb(0, 121, 107)));
         home.addView(shortcuts);
 
         TextView hint = new TextView(this);
         hint.setText(isIncognito()
-                ? "Ketuk menu \u22EE \u2192 Akhiri sesi samaran untuk menghapus semua data sesi ini."
+                ? "Ketuk menu titik tiga, lalu Akhiri sesi samaran untuk menghapus semua data sesi ini."
                 : "Login sekali di profil ini, sesi tersimpan aman di HP ini.\n"
                 + "Profil lain punya akun dan cookies sendiri, tidak saling terhubung.\n"
                 + "Ketuk label profil untuk berpindah akun.");
@@ -553,24 +786,43 @@ public class MainActivity extends Activity {
         return scroll;
     }
 
-    private LinearLayout shortcutCircle(String glyph, String label,
+    private LinearLayout shortcutCircle(String glyph, String icon, String label,
             final String url, int color) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setLayoutParams(new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button circle = new Button(this);
-        circle.setText(glyph);
-        circle.setTextSize(19);
-        circle.setAllCaps(false);
-        circle.setTextColor(Color.WHITE);
-        GradientDrawable bg = new GradientDrawable();
+        FrameLayout circle = new FrameLayout(this);
+        int lighter = Color.rgb(
+                Math.min(255, Color.red(color) + 46),
+                Math.min(255, Color.green(color) + 46),
+                Math.min(255, Color.blue(color) + 46));
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{lighter, color});
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(color);
-        circle.setBackground(bg);
-        circle.setElevation(dp(2));
-        circle.setLayoutParams(new LinearLayout.LayoutParams(dp(58), dp(58)));
+        circle.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(Color.argb(70, 255, 255, 255)), bg, bg));
+        circle.setElevation(dp(3));
+        circle.setLayoutParams(new LinearLayout.LayoutParams(dp(60), dp(60)));
+        circle.setClickable(true);
+        circle.setFocusable(true);
+        circle.setContentDescription(label);
+        if (icon != null) {
+            IconView iv = new IconView(this, icon, Color.WHITE);
+            iv.setPadding(dp(17), dp(17), dp(17), dp(17));
+            circle.addView(iv, new FrameLayout.LayoutParams(dp(60), dp(60)));
+        } else {
+            TextView letter = new TextView(this);
+            letter.setText(glyph);
+            letter.setTextSize(21);
+            letter.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            letter.setTextColor(Color.WHITE);
+            letter.setGravity(Gravity.CENTER);
+            circle.addView(letter, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         circle.setOnClickListener(v -> navigate(url));
         col.addView(circle);
         TextView name = new TextView(this);
@@ -578,11 +830,10 @@ public class MainActivity extends Activity {
         name.setTextSize(13);
         name.setTextColor(colText);
         name.setGravity(Gravity.CENTER);
-        name.setPadding(0, dp(7), 0, 0);
+        name.setPadding(0, dp(8), 0, 0);
         col.addView(name);
         return col;
     }
-
 
 
     /**
@@ -756,8 +1007,7 @@ public class MainActivity extends Activity {
 
     private void showProfileColorPicker() {
         if (isIncognito()) {
-            Toast.makeText(this, "Mode samaran tidak punya warna profil",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Mode samaran tidak punya warna profil", false);
             return;
         }
         LinearLayout grid = new LinearLayout(this);
@@ -788,7 +1038,7 @@ public class MainActivity extends Activity {
                 styleProfileButton();
                 styleProfileLabel();
                 holder[0].dismiss();
-                Toast.makeText(this, "Warna profil diperbarui", Toast.LENGTH_SHORT).show();
+                showToast("Warna profil diperbarui", false);
             });
             row.addView(b);
         }
@@ -869,17 +1119,23 @@ public class MainActivity extends Activity {
             row.addView(dot);
             TextView label = new TextView(this);
             label.setText("  " + names[index - 1]
-                    + (index == profileIndex() ? " (aktif)" : "")
-                    + (hasPin(index) ? "  \uD83D\uDD12" : ""));
+                    + (index == profileIndex() ? " (aktif)" : ""));
             label.setTextSize(16);
             label.setTextColor(colText);
             label.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(label);
+            if (hasPin(index)) {
+                IconView lock = new IconView(this, "lock", colSubText);
+                lock.setLayoutParams(new LinearLayout.LayoutParams(dp(22), dp(22)));
+                lock.setPadding(dp(3), dp(3), dp(3), dp(3));
+                row.addView(lock);
+            }
+            row.setBackground(rippleBg(16));
             if (index == profileIndex()) {
                 GradientDrawable sel = new GradientDrawable();
                 sel.setColor(colCard);
-                sel.setCornerRadius(dp(12));
+                sel.setCornerRadius(dp(16));
                 sel.setStroke(dp(1), profileColor(index));
                 row.setBackground(sel);
             }
@@ -916,8 +1172,7 @@ public class MainActivity extends Activity {
 
     private void switchProfile(int index) {
         if (index == profileIndex()) {
-            Toast.makeText(this, "Sudah di " + profileName(index),
-                    Toast.LENGTH_SHORT).show();
+            showToast("Sudah di " + profileName(index), false);
             return;
         }
         final boolean[] pinVerified = {false};
@@ -928,8 +1183,7 @@ public class MainActivity extends Activity {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             startActivity(intent);
-            Toast.makeText(this, "Berpindah ke " + profileName(index),
-                    Toast.LENGTH_SHORT).show();
+            showToast("Berpindah ke " + profileName(index), false);
         };
         if (index > 0 && hasPin(index)) {
             promptPin(index, "Buka " + profileName(index), () -> {
@@ -955,8 +1209,7 @@ public class MainActivity extends Activity {
 
     private void showRenameProfile() {
         if (isIncognito()) {
-            Toast.makeText(this, "Mode samaran tidak punya nama profil",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Mode samaran tidak punya nama profil", false);
             return;
         }
         final EditText input = new EditText(this);
@@ -977,8 +1230,7 @@ public class MainActivity extends Activity {
                     if (name.length() > 30) name = name.substring(0, 30);
                     saveProfileName(profileIndex(), name);
                     refreshProfileUi();
-                    Toast.makeText(this, "Nama profil: " + name,
-                            Toast.LENGTH_SHORT).show();
+                    showToast("Nama profil: " + name, false);
                 })
                 .setNegativeButton("Batal", null)
                 .show();
@@ -1057,7 +1309,7 @@ public class MainActivity extends Activity {
                     + Base64.encodeToString(pbkdf2(pin, salt), Base64.NO_WRAP);
             savePinRecord(index, rec);
         } catch (Exception e) {
-            Toast.makeText(this, "Gagal menyimpan PIN", Toast.LENGTH_SHORT).show();
+            showToast("Gagal menyimpan PIN", false);
         }
     }
 
@@ -1090,7 +1342,7 @@ public class MainActivity extends Activity {
                     if (verifyPin(index, input.getText().toString())) {
                         onSuccess.run();
                     } else {
-                        Toast.makeText(this, "PIN salah", Toast.LENGTH_SHORT).show();
+                        showToast("PIN salah", false);
                         promptPin(index, title, onSuccess);
                     }
                 })
@@ -1137,9 +1389,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void onAuthenticationError(int errorCode, CharSequence err) {
                             runOnUiThread(() -> {
-                                Toast.makeText(MainActivity.this,
-                                        "Biometrik gagal: " + err,
-                                        Toast.LENGTH_SHORT).show();
+                                showToast("Biometrik gagal: " + err, false);
                                 onFallback.run();
                             });
                         }
@@ -1161,9 +1411,9 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Buka", (d, w) -> {
                     if (verifyPin(profileIndex(), input.getText().toString())) {
                         pinUnlockedThisProcess = true;
-                        Toast.makeText(this, "Profil terbuka", Toast.LENGTH_SHORT).show();
+                        showToast("Profil terbuka", false);
                     } else {
-                        Toast.makeText(this, "PIN salah", Toast.LENGTH_SHORT).show();
+                        showToast("PIN salah", false);
                         maybeShowPinLock();
                     }
                 })
@@ -1172,7 +1422,7 @@ public class MainActivity extends Activity {
             b.setNeutralButton("Biometrik", (d, w) -> promptBiometric(profileIndex(),
                     () -> {
                         pinUnlockedThisProcess = true;
-                        Toast.makeText(this, "Profil terbuka", Toast.LENGTH_SHORT).show();
+                        showToast("Profil terbuka", false);
                     },
                     this::maybeShowPinLock));
         }
@@ -1184,8 +1434,7 @@ public class MainActivity extends Activity {
 
     private void showPinSettings() {
         if (isIncognito()) {
-            Toast.makeText(this, "Mode samaran tidak memakai PIN profil",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Mode samaran tidak memakai PIN profil", false);
             return;
         }
         final int index = profileIndex();
@@ -1200,14 +1449,12 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Pasang", (d, w) -> {
                         String pin = input.getText().toString();
                         if (!pin.matches("\\d{4,6}")) {
-                            Toast.makeText(this, "PIN harus 4-6 digit angka",
-                                    Toast.LENGTH_LONG).show();
+                            showToast("PIN harus 4-6 digit angka", true);
                             return;
                         }
                         storePin(index, pin);
                         pinUnlockedThisProcess = true;
-                        Toast.makeText(this, "PIN terpasang untuk " + profileName(index),
-                                Toast.LENGTH_SHORT).show();
+                        showToast("PIN terpasang untuk " + profileName(index), false);
                     })
                     .setNegativeButton("Batal", null)
                     .show();
@@ -1222,14 +1469,12 @@ public class MainActivity extends Activity {
                             .setView(pinWrap(oldInput))
                             .setPositiveButton("Lanjut", (d2, w2) -> {
                                 if (!verifyPin(index, oldInput.getText().toString())) {
-                                    Toast.makeText(this, "PIN lama salah",
-                                            Toast.LENGTH_SHORT).show();
+                                    showToast("PIN lama salah", false);
                                     return;
                                 }
                                 if (which == 1) {
                                     savePinRecord(index, null);
-                                    Toast.makeText(this, "PIN dihapus",
-                                            Toast.LENGTH_SHORT).show();
+                                    showToast("PIN dihapus", false);
                                 } else {
                                     final EditText newInput = pinInput("PIN baru 4-6 digit");
                                     dialog().setTitle("Ganti PIN")
@@ -1237,14 +1482,11 @@ public class MainActivity extends Activity {
                                             .setPositiveButton("Simpan", (d3, w3) -> {
                                                 String pin = newInput.getText().toString();
                                                 if (!pin.matches("\\d{4,6}")) {
-                                                    Toast.makeText(this,
-                                                            "PIN harus 4-6 digit angka",
-                                                            Toast.LENGTH_LONG).show();
+                                                    showToast("PIN harus 4-6 digit angka", true);
                                                     return;
                                                 }
                                                 storePin(index, pin);
-                                                Toast.makeText(this, "PIN diganti",
-                                                        Toast.LENGTH_SHORT).show();
+                                                showToast("PIN diganti", false);
                                             })
                                             .setNegativeButton("Batal", null)
                                             .show();
@@ -1320,9 +1562,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Bersihkan sekarang", (d, w) -> {
                     prefs.edit().putLong(KEY_LAST_COOKIE_REMINDER, now).apply();
                     showProfilePicker();
-                    Toast.makeText(this,
-                            "Pilih profil, lalu menu \u22EE \u2192 Hapus cookies & cache",
-                            Toast.LENGTH_LONG).show();
+                    showToast("Pilih profil, lalu menu titik tiga, Hapus cookies & cache", true);
                 })
                 .setNeutralButton("Matikan pengingat", (d, w) ->
                         prefs.edit().putBoolean(KEY_COOKIE_REMINDER, false).apply())
@@ -1349,8 +1589,7 @@ public class MainActivity extends Activity {
             t.webView.clearFormData();
         }
         clearIncognitoData();
-        Toast.makeText(this, "Sesi samaran diakhiri, data dihapus",
-                Toast.LENGTH_SHORT).show();
+        showToast("Sesi samaran diakhiri, data dihapus", false);
         finish();
     }
 
@@ -1385,8 +1624,7 @@ public class MainActivity extends Activity {
                 .setTitle("Mesin pencari")
                 .setSingleChoiceItems(names, checked, (d, which) -> {
                     prefs.edit().putString(KEY_SEARCH_ENGINE, values[which]).apply();
-                    Toast.makeText(this, "Mesin pencari: " + names[which],
-                            Toast.LENGTH_SHORT).show();
+                    showToast("Mesin pencari: " + names[which], false);
                     d.dismiss();
                 })
                 .setNegativeButton("Batal", null)
@@ -1409,14 +1647,12 @@ public class MainActivity extends Activity {
 
     private void addBookmarkCurrent() {
         if (isIncognito()) {
-            Toast.makeText(this, "Mode samaran tidak menyimpan bookmark",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Mode samaran tidak menyimpan bookmark", false);
             return;
         }
         Tab t = current();
         if (t == null || t.isHome || t.webView.getUrl() == null) {
-            Toast.makeText(this, "Buka halaman dulu untuk di-bookmark",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Buka halaman dulu untuk di-bookmark", false);
             return;
         }
         String url = t.webView.getUrl();
@@ -1424,7 +1660,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.optJSONObject(i);
             if (o != null && url.equals(o.optString("url"))) {
-                Toast.makeText(this, "Sudah ada di bookmark", Toast.LENGTH_SHORT).show();
+                showToast("Sudah ada di bookmark", false);
                 return;
             }
         }
@@ -1437,9 +1673,9 @@ public class MainActivity extends Activity {
             next.put(o);
             for (int i = 0; i < arr.length(); i++) next.put(arr.get(i));
             saveJsonArray(KEY_BOOKMARKS, next);
-            Toast.makeText(this, "Bookmark ditambahkan", Toast.LENGTH_SHORT).show();
+            showToast("Bookmark ditambahkan", false);
         } catch (Exception e) {
-            Toast.makeText(this, "Gagal menambah bookmark", Toast.LENGTH_SHORT).show();
+            showToast("Gagal menambah bookmark", false);
         }
     }
 
@@ -1465,8 +1701,7 @@ public class MainActivity extends Activity {
     private void showSavedList(final boolean bookmarks) {
         final JSONArray arr = loadJsonArray(bookmarks ? KEY_BOOKMARKS : KEY_HISTORY);
         if (arr.length() == 0) {
-            Toast.makeText(this, bookmarks ? "Belum ada bookmark" : "Riwayat kosong",
-                    Toast.LENGTH_SHORT).show();
+            showToast(bookmarks ? "Belum ada bookmark" : "Riwayat kosong", false);
             return;
         }
         LinearLayout outer = new LinearLayout(this);
@@ -1515,7 +1750,7 @@ public class MainActivity extends Activity {
                     dialogHolder[0].dismiss();
                     navigate(url);
                 });
-                Button delete = toolButton("✕");
+                View delete = iconToolButton("close", colSubText);
                 delete.setOnClickListener(v -> {
                     JSONArray now = loadJsonArray(bookmarks ? KEY_BOOKMARKS : KEY_HISTORY);
                     JSONArray next = new JSONArray();
@@ -1532,11 +1767,10 @@ public class MainActivity extends Activity {
                 list.addView(row);
             }
             if (shown == 0) {
-                TextView empty = new TextView(this);
-                empty.setText("Tidak ada hasil");
-                empty.setTextColor(colSubText);
-                empty.setPadding(dp(8), dp(14), dp(8), dp(14));
-                list.addView(empty);
+                list.addView(emptyState(bookmarks ? "bookmark" : "history",
+                        bookmarks ? "Belum ada bookmark" : "Belum ada riwayat",
+                        q.isEmpty() ? "Belum ada yang tersimpan di profil ini."
+                                : "Tidak ada hasil untuk pencarian itu."));
             }
         };
         search.addTextChangedListener(new TextWatcher() {
@@ -1555,8 +1789,7 @@ public class MainActivity extends Activity {
     private void clearHistory() {
         for (Tab t : tabs) t.webView.clearHistory();
         profilePrefs.edit().remove(KEY_HISTORY).apply();
-        Toast.makeText(this, "Riwayat " + profileName(profileIndex()) + " dihapus",
-                Toast.LENGTH_SHORT).show();
+        showToast("Riwayat " + profileName(profileIndex()) + " dihapus", false);
     }
 
     // ---------- Hapus jejak situs tertentu (privasi) ----------
@@ -1640,8 +1873,7 @@ public class MainActivity extends Activity {
         useManual.setOnClickListener(v -> {
             String domain = normalizeDomainInput(manual.getText().toString());
             if (domain == null) {
-                Toast.makeText(this, "Domain tidak valid, contoh: situs.com",
-                        Toast.LENGTH_SHORT).show();
+                showToast("Domain tidak valid, contoh: situs.com", false);
                 return;
             }
             holder[0].dismiss();
@@ -1987,8 +2219,7 @@ public class MainActivity extends Activity {
                     startActivityForResult(intent, REQ_FILE_CHOOSER);
                 } catch (Exception e) {
                     filePathCallback = null;
-                    Toast.makeText(MainActivity.this,
-                            "Tidak ada aplikasi pemilih berkas", Toast.LENGTH_SHORT).show();
+                    showToast("Tidak ada aplikasi pemilih berkas", false);
                     return false;
                 }
                 return true;
@@ -2065,8 +2296,7 @@ public class MainActivity extends Activity {
     private void toggleDesktopMode() {
         Tab t = current();
         if (t == null || t.isHome || t.currentUrl == null) {
-            Toast.makeText(this, "Buka situs dulu untuk mode desktop",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Buka situs dulu untuk mode desktop", false);
             return;
         }
         String host = hostOf(t.currentUrl);
@@ -2081,8 +2311,8 @@ public class MainActivity extends Activity {
         if (!found) next.put(host);
         saveJsonArray(KEY_DESKTOP_DOMAINS, next);
         applyDesktopUa(t, t.currentUrl);
-        Toast.makeText(this, found ? "Mode desktop mati untuk " + host
-                : "Mode desktop aktif untuk " + host, Toast.LENGTH_SHORT).show();
+        showToast(found ? "Mode desktop mati untuk " + host
+                : "Mode desktop aktif untuk " + host, false);
         t.webView.reload();
     }
 
@@ -2173,7 +2403,7 @@ public class MainActivity extends Activity {
         if (phishingAllowedHosts.contains(host)) return false;
         String reason = phishingReason(url);
         if (reason == null) return false;
-        dialog().setTitle("\u26A0\uFE0F Situs mencurigakan")
+        dialog().setTitle("Situs mencurigakan")
                 .setMessage(reason + "\n\nAlamat: " + url
                         + "\n\nJangan masukkan password atau kode apa pun bila "
                         + "Anda tidak yakin ini situs aslinya.")
@@ -2220,7 +2450,7 @@ public class MainActivity extends Activity {
         if (lower.startsWith("file:") || lower.startsWith("javascript:")
                 || lower.startsWith("data:") || lower.startsWith("blob:")
                 || lower.startsWith("about:")) {
-            Toast.makeText(this, "Tautan diblokir demi keamanan", Toast.LENGTH_SHORT).show();
+            showToast("Tautan diblokir demi keamanan", false);
             return true;
         }
         dialog()
@@ -2242,7 +2472,7 @@ public class MainActivity extends Activity {
             }
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this, "Tidak bisa membuka tautan itu", Toast.LENGTH_SHORT).show();
+            showToast("Tidak bisa membuka tautan itu", false);
         }
     }
 
@@ -2277,9 +2507,9 @@ public class MainActivity extends Activity {
             refreshLoader.setVisibility(View.VISIBLE);
             refreshLoader.postDelayed(
                     () -> refreshLoader.setVisibility(View.GONE), 1600);
-            Toast.makeText(this, "Mengunduh " + fileName, Toast.LENGTH_SHORT).show();
+            showToast("Mengunduh " + fileName, false);
         } catch (Exception e) {
-            Toast.makeText(this, "Unduhan gagal dimulai", Toast.LENGTH_SHORT).show();
+            showToast("Unduhan gagal dimulai", false);
         }
     }
 
@@ -2477,7 +2707,7 @@ public class MainActivity extends Activity {
             title.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             head.addView(title);
-            Button close = toolButton("\u2715");
+            View close = iconToolButton("close", colSubText);
             close.setOnClickListener(v -> {
                 holder[0].dismiss();
                 closeTab(index);
@@ -2496,7 +2726,7 @@ public class MainActivity extends Activity {
             card.addView(urlLabel);
             if (i == currentTab) {
                 TextView active = new TextView(this);
-                active.setText("\u25CF Tab aktif");
+                active.setText("Tab aktif");
                 active.setTextSize(12);
                 active.setTextColor(profileColor(profileIndex()));
                 card.addView(active);
@@ -2526,12 +2756,12 @@ public class MainActivity extends Activity {
             }
         }
         Button addBtn = new Button(this);
-        addBtn.setText("+ Tab baru");
+        addBtn.setText("Tab baru");
         addBtn.setAllCaps(false);
         addBtn.setTextColor(colText);
         GradientDrawable addBg = new GradientDrawable();
         addBg.setColor(colCard);
-        addBg.setCornerRadius(dp(16));
+        addBg.setCornerRadius(dp(22));
         addBg.setStroke(dp(1), colCardStroke);
         addBtn.setBackground(addBg);
         LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(
@@ -2562,100 +2792,202 @@ public class MainActivity extends Activity {
                 && isDesktopDomain(hostOf(t.currentUrl));
         boolean blockTrackers = prefs.getBoolean(KEY_BLOCK_TRACKERS, true);
         int blocked = t == null ? 0 : t.blockedCount;
+        // {ikon vektor, label, berbahaya?}
         final String[][] rows = {
-                {"↻", "Muat ulang"},
-                {"▶", "Maju"},
-                {"+", "Tab baru"},
-                {"🕶", "Tab samaran baru"},
-                {"↩", "Buka lagi tab yang ditutup"},
-                {"—", ""},
-                {"🔍", "Cari di halaman"},
-                {"↗", "Bagikan halaman"},
-                {"⧉", "Salin tautan"},
-                {"⌂", "Tambahkan ke Layar utama"},
-                {"—", ""},
-                {"★", "Bookmark halaman ini"},
-                {"🔖", "Bookmark"},
-                {"⇩", "Ekspor bookmark"},
-                {"⇧", "Impor bookmark"},
-                {"🕐", "Riwayat"},
-                {"⬇", "Unduhan"},
-                {"📑", "Simpan ke daftar bacaan"},
-                {"📚", "Daftar bacaan"},
-                {"—", ""},
-                {"🖥", "Mode desktop" + (desktop ? " ✓" : "")},
-                {"⚙", "Setelan situs ini"},
-                {"文A", "Terjemahkan halaman"},
-                {"📖", "Mode baca"},
-                {"🎤", "Pencarian suara"},
-                {"▦", "Pindai kode QR"},
-                {"—", ""},
-                {"👤", "Ganti profil akun (" + profileName(profileIndex()) + ")"},
-                {"✏", "Ganti nama profil ini"},
-                {"🎨", "Warna profil ini"},
-                {"🔐", "Kunci PIN profil ini"
-                        + (!isIncognito() && hasPin(profileIndex()) ? " ✓" : "")},
-                {"—", ""},
-                {"⚙", "Pengaturan"},
-                {"🛡", "Blokir pelacak & iklan" + (blockTrackers
-                        ? " ✓ (" + blocked + " diblokir di halaman ini)" : "")},
-                {"—", ""},
-                {"⬆", "Cek update"},
-                {"🧹", "Hapus cookies & cache"},
-                {"🗑", "Hapus riwayat"},
-                {"🧽", "Hapus jejak situs tertentu"},
-                {"ℹ", "Tentang"},
+                {"refresh", "Muat ulang", ""},
+                {"forward", "Maju", ""},
+                {"plus", "Tab baru", ""},
+                {"incognito", "Tab samaran baru", ""},
+                {"reopen", "Buka lagi tab yang ditutup", ""},
+                {"", "", ""},
+                {"search", "Cari di halaman", ""},
+                {"share", "Bagikan halaman", ""},
+                {"copy", "Salin tautan", ""},
+                {"home", "Tambahkan ke Layar utama", ""},
+                {"", "", ""},
+                {"star", "Bookmark halaman ini", ""},
+                {"bookmark", "Bookmark", ""},
+                {"export", "Ekspor bookmark", ""},
+                {"import", "Impor bookmark", ""},
+                {"history", "Riwayat", ""},
+                {"download", "Unduhan", ""},
+                {"reading-save", "Simpan ke daftar bacaan", ""},
+                {"book", "Daftar bacaan", ""},
+                {"", "", ""},
+                {"desktop", "Mode desktop" + (desktop ? " \u2713" : ""), ""},
+                {"settings", "Setelan situs ini", ""},
+                {"translate", "Terjemahkan halaman", ""},
+                {"reader", "Mode baca", ""},
+                {"mic", "Pencarian suara", ""},
+                {"qr", "Pindai kode QR", ""},
+                {"", "", ""},
+                {"profile", "Ganti profil akun (" + profileName(profileIndex()) + ")", ""},
+                {"edit", "Ganti nama profil ini", ""},
+                {"palette", "Warna profil ini", ""},
+                {"lock", "Kunci PIN profil ini"
+                        + (!isIncognito() && hasPin(profileIndex()) ? " \u2713" : ""), ""},
+                {"", "", ""},
+                {"settings", "Pengaturan", ""},
+                {"shield", "Blokir pelacak & iklan" + (blockTrackers
+                        ? " \u2713 (" + blocked + " diblokir di halaman ini)" : ""), ""},
+                {"", "", ""},
+                {"update", "Cek update", ""},
+                {"broom", "Hapus cookies & cache", "danger"},
+                {"trash", "Hapus riwayat", "danger"},
+                {"eraser", "Hapus jejak situs tertentu", "danger"},
+                {"info", "Tentang", ""},
         };
-        if (isIncognito()) rows[3] = new String[]{"✕", "Akhiri sesi samaran"};
+        if (isIncognito()) rows[3] = new String[]{"close", "Akhiri sesi samaran", "danger"};
+
+        final Dialog sheet = new Dialog(this,
+                android.R.style.Theme_Material_NoActionBar);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable panelBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                darkTheme ? new int[]{Color.rgb(46, 40, 66), Color.rgb(36, 34, 56)}
+                        : new int[]{Color.rgb(255, 253, 248), Color.rgb(249, 240, 226)});
+        panelBg.setCornerRadii(new float[]{dp(30), dp(30), dp(30), dp(30), 0, 0, 0, 0});
+        panelBg.setStroke(dp(1), colCardStroke);
+        panel.setBackground(panelBg);
+        panel.setElevation(dp(12));
+        panel.setPadding(0, dp(10), 0, dp(18));
+
+        // Pegangan geser.
+        View handle = new View(this);
+        GradientDrawable handleBg = roundedBg(
+                darkTheme ? Color.argb(120, 220, 210, 240) : Color.argb(90, 121, 85, 52),
+                3, 0);
+        handle.setBackground(handleBg);
+        LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(dp(44), dp(5));
+        handleLp.gravity = Gravity.CENTER_HORIZONTAL;
+        handleLp.setMargins(0, dp(2), 0, dp(12));
+        handle.setLayoutParams(handleLp);
+        panel.addView(handle);
+
+        // Kepala: logo kecil + nama + label profil berwarna aksen.
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(22), 0, dp(22), dp(12));
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        try { logo.setImageResource(R.mipmap.ic_launcher); } catch (Exception ignored) { }
+        logo.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
+        head.addView(logo);
+        LinearLayout headText = new LinearLayout(this);
+        headText.setOrientation(LinearLayout.VERTICAL);
+        headText.setPadding(dp(12), 0, 0, 0);
+        TextView headTitle = new TextView(this);
+        headTitle.setText("Estte Browser");
+        headTitle.setTextSize(17);
+        headTitle.setTextColor(colText);
+        headTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        headText.addView(headTitle);
+        TextView headSub = new TextView(this);
+        headSub.setText(profileName(profileIndex()));
+        headSub.setTextSize(13);
+        headSub.setTextColor(profileColor(profileIndex()));
+        headText.addView(headSub);
+        head.addView(headText);
+        panel.addView(head);
+
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(6), dp(6), dp(6), dp(6));
-        final AlertDialog[] holder = new AlertDialog[1];
+        list.setPadding(dp(10), 0, dp(10), 0);
         for (String[] rowData : rows) {
             if (rowData[1].isEmpty()) {
                 View sep = new View(this);
                 sep.setBackgroundColor(colCardStroke);
                 LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-                sepLp.setMargins(dp(14), dp(5), dp(14), dp(5));
+                sepLp.setMargins(dp(18), dp(7), dp(18), dp(7));
                 sep.setLayoutParams(sepLp);
                 list.addView(sep);
                 continue;
             }
             final String labelText = rowData[1];
+            boolean danger = "danger".equals(rowData[2]);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(14), dp(11), dp(14), dp(11));
-            TextView icon = new TextView(this);
-            icon.setText(rowData[0]);
-            icon.setTextSize(17);
-            icon.setTextColor(colText);
-            icon.setGravity(Gravity.CENTER);
-            icon.setLayoutParams(new LinearLayout.LayoutParams(dp(38),
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
-            row.addView(icon);
+            row.setMinimumHeight(dp(52));
+            row.setPadding(dp(14), dp(6), dp(14), dp(6));
+            row.setBackground(rippleBg(16));
+            row.setClickable(true);
+            row.setFocusable(true);
+            FrameLayout iconChip = new FrameLayout(this);
+            GradientDrawable chipBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    danger ? (darkTheme
+                            ? new int[]{Color.rgb(74, 44, 52), Color.rgb(62, 38, 48)}
+                            : new int[]{Color.rgb(252, 232, 228), Color.rgb(248, 220, 214)})
+                        : (darkTheme
+                            ? new int[]{Color.rgb(62, 54, 88), Color.rgb(48, 48, 80)}
+                            : new int[]{Color.rgb(250, 238, 218), Color.rgb(230, 230, 246)}));
+            chipBg.setCornerRadius(dp(13));
+            iconChip.setBackground(chipBg);
+            IconView icon = new IconView(this, rowData[0],
+                    danger ? colDanger : profileColor(profileIndex()));
+            icon.setPadding(dp(8), dp(8), dp(8), dp(8));
+            iconChip.addView(icon, new FrameLayout.LayoutParams(dp(38), dp(38)));
+            row.addView(iconChip);
             TextView label = new TextView(this);
             label.setText(labelText);
-            label.setTextSize(16);
-            label.setTextColor(colText);
+            label.setTextSize(15.5f);
+            label.setTextColor(danger ? colDanger : colText);
+            label.setPadding(dp(15), 0, 0, 0);
+            label.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(label);
             row.setOnClickListener(v -> {
-                holder[0].dismiss();
+                sheet.dismiss();
                 onMenuLabel(labelText);
             });
             list.addView(row);
         }
         ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(list);
-        holder[0] = dialog().setTitle("Estte Browser — " + profileName(profileIndex()))
-                .setView(scroll)
-                .show();
+        int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
+        panel.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, maxH));
+
+        sheet.setContentView(panel);
+        Window w = sheet.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
+                    Color.TRANSPARENT));
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.setDimAmount(0.45f);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        sheet.setCanceledOnTouchOutside(true);
+        // Geser panel ke bawah untuk menutup.
+        final float[] downY = {0f};
+        panel.setOnTouchListener((v, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) downY[0] = ev.getRawY();
+            if (ev.getAction() == MotionEvent.ACTION_UP
+                    && ev.getRawY() - downY[0] > dp(70)) {
+                sheet.dismiss();
+                return true;
+            }
+            return false;
+        });
+        sheet.show();
+        if (animationsEnabled()) {
+            panel.setTranslationY(dp(320));
+            panel.setAlpha(0.4f);
+            panel.animate().translationY(0).alpha(1f).setDuration(300)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                    .start();
+        }
     }
 
     private void onMenuLabel(String label) {
         Tab t = current();
-        String key = label.replace(" ✓", "");
+        String key = label.replace(" \u2713", "");
         int paren = key.indexOf(" (");
         if (paren > 0 && !key.startsWith("Ganti profil")) key = key.substring(0, paren);
         switch (key) {
@@ -2690,8 +3022,8 @@ public class MainActivity extends Activity {
             case "Blokir pelacak & iklan": {
                 boolean now = !prefs.getBoolean(KEY_BLOCK_TRACKERS, true);
                 prefs.edit().putBoolean(KEY_BLOCK_TRACKERS, now).apply();
-                Toast.makeText(this, now ? "Blokir pelacak & iklan aktif"
-                        : "Blokir pelacak & iklan mati", Toast.LENGTH_SHORT).show();
+                showToast(now ? "Blokir pelacak & iklan aktif"
+                        : "Blokir pelacak & iklan mati", false);
                 if (t != null && !t.isHome) t.webView.reload();
                 break;
             }
@@ -2830,7 +3162,7 @@ public class MainActivity extends Activity {
         Set<String> seen = new HashSet<>();
         int shown = 0;
         JSONArray[] sources = {loadJsonArray(KEY_BOOKMARKS), loadJsonArray(KEY_HISTORY)};
-        String[] badges = {"★", "🕐"};
+        String[] badges = {"star", "history"};
         for (int sIdx = 0; sIdx < sources.length && shown < 6; sIdx++) {
             JSONArray arr = sources[sIdx];
             for (int i = 0; i < arr.length() && shown < 6; i++) {
@@ -2847,12 +3179,11 @@ public class MainActivity extends Activity {
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(16), dp(10), dp(16), dp(10));
-                TextView badge = new TextView(this);
-                badge.setText(badges[sIdx]);
-                badge.setTextSize(15);
-                badge.setTextColor(colSubText);
-                badge.setLayoutParams(new LinearLayout.LayoutParams(dp(34),
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
+                row.setBackground(rippleBg(0));
+                IconView badge = new IconView(this, badges[sIdx],
+                        sIdx == 0 ? profileColor(profileIndex()) : colSubText);
+                badge.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+                badge.setPadding(dp(4), dp(5), dp(6), dp(5));
                 row.addView(badge);
                 TextView label = new TextView(this);
                 label.setText(title + "\n" + url);
@@ -2882,7 +3213,8 @@ public class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(10), dp(4), dp(6), dp(4));
-        bar.setBackgroundColor(colCard);
+        bar.setBackground(roundedBg(colSheet, 0, 0));
+        bar.setElevation(dp(4));
         findInput = new EditText(this);
         findInput.setHint("Cari di halaman");
         findInput.setSingleLine(true);
@@ -2897,19 +3229,19 @@ public class MainActivity extends Activity {
         findCount.setTextColor(colSubText);
         findCount.setPadding(dp(8), 0, dp(4), 0);
         bar.addView(findCount);
-        Button prev = toolButton("▲");
+        View prev = iconToolButton("chevron-up", colText);
         prev.setOnClickListener(v -> {
             Tab t = current();
             if (t != null) t.webView.findNext(false);
         });
         bar.addView(prev);
-        Button next = toolButton("▼");
+        View next = iconToolButton("chevron-down", colText);
         next.setOnClickListener(v -> {
             Tab t = current();
             if (t != null) t.webView.findNext(true);
         });
         bar.addView(next);
-        Button close = toolButton("✕");
+        View close = iconToolButton("close", colText);
         close.setOnClickListener(v -> closeFindBar());
         bar.addView(close);
         findInput.addTextChangedListener(new TextWatcher() {
@@ -2938,8 +3270,7 @@ public class MainActivity extends Activity {
     private void showFindBar() {
         Tab t = current();
         if (t == null || t.isHome) {
-            Toast.makeText(this, "Buka halaman dulu untuk mencari di halaman",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Buka halaman dulu untuk mencari di halaman", false);
             return;
         }
         findBar.setVisibility(View.VISIBLE);
@@ -2967,8 +3298,7 @@ public class MainActivity extends Activity {
     private void shareCurrentPage() {
         String url = currentPageUrl();
         if (url == null) {
-            Toast.makeText(this, "Buka halaman dulu untuk dibagikan",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Buka halaman dulu untuk dibagikan", false);
             return;
         }
         Intent intent = new Intent(Intent.ACTION_SEND);
@@ -2978,37 +3308,33 @@ public class MainActivity extends Activity {
         try {
             startActivity(Intent.createChooser(intent, "Bagikan halaman"));
         } catch (Exception e) {
-            Toast.makeText(this, "Tidak ada aplikasi untuk berbagi",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Tidak ada aplikasi untuk berbagi", false);
         }
     }
 
     private void copyCurrentLink() {
         String url = currentPageUrl();
         if (url == null) {
-            Toast.makeText(this, "Buka halaman dulu untuk menyalin tautan",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Buka halaman dulu untuk menyalin tautan", false);
             return;
         }
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText("tautan", url));
-            Toast.makeText(this, "Tautan disalin", Toast.LENGTH_SHORT).show();
+            showToast("Tautan disalin", false);
         }
     }
 
     private void addToHomeScreen() {
         String url = currentPageUrl();
         if (url == null) {
-            Toast.makeText(this, "Buka halaman dulu untuk ditambah ke Layar utama",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Buka halaman dulu untuk ditambah ke Layar utama", false);
             return;
         }
         try {
             ShortcutManager sm = getSystemService(ShortcutManager.class);
             if (sm == null || !sm.isRequestPinShortcutSupported()) {
-                Toast.makeText(this, "Launcher tidak mendukung pintasan",
-                        Toast.LENGTH_LONG).show();
+                showToast("Launcher tidak mendukung pintasan", true);
                 return;
             }
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url),
@@ -3024,10 +3350,9 @@ public class MainActivity extends Activity {
                     .setIntent(intent)
                     .build();
             sm.requestPinShortcut(info, null);
-            Toast.makeText(this, "Ikuti dialog launcher untuk menambah pintasan",
-                    Toast.LENGTH_LONG).show();
+            showToast("Ikuti dialog launcher untuk menambah pintasan", true);
         } catch (Exception e) {
-            Toast.makeText(this, "Gagal membuat pintasan", Toast.LENGTH_SHORT).show();
+            showToast("Gagal membuat pintasan", false);
         }
     }
 
@@ -3061,7 +3386,10 @@ public class MainActivity extends Activity {
     private void showDownloads() {
         final JSONArray arr = loadJsonArray(KEY_DOWNLOADS);
         if (arr.length() == 0) {
-            Toast.makeText(this, "Belum ada unduhan", Toast.LENGTH_SHORT).show();
+            dialog().setTitle("Unduhan")
+                    .setView(emptyState("download", "Belum ada unduhan",
+                            "Berkas yang Anda unduh lewat Estte akan muncul di sini."))
+                    .setPositiveButton("Tutup", null).show();
             return;
         }
         LinearLayout list = new LinearLayout(this);
@@ -3077,8 +3405,12 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
+            IconView dlIcon = new IconView(this, "download", profileColor(profileIndex()));
+            dlIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
+            dlIcon.setPadding(dp(6), dp(7), dp(6), dp(7));
+            row.addView(dlIcon);
             TextView label = new TextView(this);
-            label.setText("⬇  " + name + "\n" + o.optString("url"));
+            label.setText(name + "\n" + o.optString("url"));
             label.setTextSize(14);
             label.setTextColor(colText);
             label.setPadding(dp(8), dp(10), dp(8), dp(10));
@@ -3087,7 +3419,7 @@ public class MainActivity extends Activity {
             label.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             label.setOnClickListener(v -> openDownloadedFile(name, mime));
-            Button delete = toolButton("✕");
+            View delete = iconToolButton("close", colSubText);
             delete.setOnClickListener(v -> {
                 JSONArray cur = loadJsonArray(KEY_DOWNLOADS);
                 JSONArray next = new JSONArray();
@@ -3098,8 +3430,7 @@ public class MainActivity extends Activity {
                 }
                 saveJsonArray(KEY_DOWNLOADS, next);
                 holder[0].dismiss();
-                Toast.makeText(this, "Dihapus dari daftar unduhan",
-                        Toast.LENGTH_SHORT).show();
+                showToast("Dihapus dari daftar unduhan", false);
             });
             row.addView(label);
             row.addView(delete);
@@ -3118,8 +3449,8 @@ public class MainActivity extends Activity {
             File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             File file = new File(dir, name);
             if (!file.exists()) {
-                Toast.makeText(this, "Berkas tidak ditemukan (mungkin belum selesai "
-                        + "atau sudah dipindah)", Toast.LENGTH_LONG).show();
+                showToast("Berkas tidak ditemukan (mungkin belum selesai "
+                        + "atau sudah dipindah)", true);
                 return;
             }
             String type = mime;
@@ -3133,8 +3464,7 @@ public class MainActivity extends Activity {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this, "Tidak ada aplikasi untuk membuka berkas ini",
-                    Toast.LENGTH_LONG).show();
+            showToast("Tidak ada aplikasi untuk membuka berkas ini", true);
         }
     }
 
@@ -3142,7 +3472,7 @@ public class MainActivity extends Activity {
 
     private void reopenClosedTab() {
         if (closedTabs.isEmpty()) {
-            Toast.makeText(this, "Tidak ada tab tertutup", Toast.LENGTH_SHORT).show();
+            showToast("Tidak ada tab tertutup", false);
             return;
         }
         String[] closed = closedTabs.remove(0);
@@ -3162,9 +3492,8 @@ public class MainActivity extends Activity {
                     if (index >= 0 && index < tabs.size()) {
                         tabs.get(index).group = which == 0 ? "" : groups[which];
                         saveTabs();
-                        Toast.makeText(this, which == 0 ? "Tab dikeluarkan dari grup"
-                                : "Tab masuk grup " + groups[which],
-                                Toast.LENGTH_SHORT).show();
+                        showToast(which == 0 ? "Tab dikeluarkan dari grup"
+                                : "Tab masuk grup " + groups[which], false);
                     }
                 })
                 .setNegativeButton("Batal", null)
@@ -3176,17 +3505,16 @@ public class MainActivity extends Activity {
     private void addToReadingList() {
         String url = currentPageUrl();
         if (url == null || isIncognito()) {
-            Toast.makeText(this, isIncognito()
+            showToast(isIncognito()
                     ? "Mode samaran tidak menyimpan daftar bacaan"
-                    : "Buka halaman dulu untuk disimpan", Toast.LENGTH_SHORT).show();
+                    : "Buka halaman dulu untuk disimpan", false);
             return;
         }
         JSONArray arr = loadJsonArray(KEY_READING);
         for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.optJSONObject(i);
             if (o != null && url.equals(o.optString("url"))) {
-                Toast.makeText(this, "Sudah ada di daftar bacaan",
-                        Toast.LENGTH_SHORT).show();
+                showToast("Sudah ada di daftar bacaan", false);
                 return;
             }
         }
@@ -3200,16 +3528,19 @@ public class MainActivity extends Activity {
             next.put(o);
             for (int i = 0; i < arr.length(); i++) next.put(arr.get(i));
             saveJsonArray(KEY_READING, next);
-            Toast.makeText(this, "Disimpan ke daftar bacaan", Toast.LENGTH_SHORT).show();
+            showToast("Disimpan ke daftar bacaan", false);
         } catch (Exception e) {
-            Toast.makeText(this, "Gagal menyimpan", Toast.LENGTH_SHORT).show();
+            showToast("Gagal menyimpan", false);
         }
     }
 
     private void showReadingList() {
         final JSONArray arr = loadJsonArray(KEY_READING);
         if (arr.length() == 0) {
-            Toast.makeText(this, "Daftar bacaan kosong", Toast.LENGTH_SHORT).show();
+            dialog().setTitle("Daftar bacaan")
+                    .setView(emptyState("book", "Daftar bacaan kosong",
+                            "Simpan halaman lewat menu untuk dibaca nanti."))
+                    .setPositiveButton("Tutup", null).show();
             return;
         }
         LinearLayout list = new LinearLayout(this);
@@ -3225,8 +3556,13 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
+            IconView stIcon = new IconView(this, read ? "check" : "book",
+                    read ? colSubText : profileColor(profileIndex()));
+            stIcon.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
+            stIcon.setPadding(dp(6), dp(7), dp(6), dp(7));
+            row.addView(stIcon);
             TextView label = new TextView(this);
-            label.setText((read ? "✓ " : "● ") + o.optString("title", url) + "\n" + url);
+            label.setText(o.optString("title", url) + "\n" + url);
             label.setTextSize(14);
             label.setTextColor(read ? colSubText : colText);
             label.setPadding(dp(8), dp(10), dp(8), dp(10));
@@ -3239,7 +3575,7 @@ public class MainActivity extends Activity {
                 holder[0].dismiss();
                 navigate(url);
             });
-            Button delete = toolButton("✕");
+            View delete = iconToolButton("close", colSubText);
             delete.setOnClickListener(v -> {
                 JSONArray cur = loadJsonArray(KEY_READING);
                 JSONArray next = new JSONArray();
@@ -3250,8 +3586,7 @@ public class MainActivity extends Activity {
                 }
                 saveJsonArray(KEY_READING, next);
                 holder[0].dismiss();
-                Toast.makeText(this, "Dihapus dari daftar bacaan",
-                        Toast.LENGTH_SHORT).show();
+                showToast("Dihapus dari daftar bacaan", false);
             });
             row.addView(label);
             row.addView(delete);
@@ -3304,10 +3639,9 @@ public class MainActivity extends Activity {
                                     .putLong(KEY_LAST_COOKIE_REMINDER,
                                             System.currentTimeMillis())
                                     .apply();
-                            Toast.makeText(this, now
+                            showToast(now
                                     ? "Pengingat cookies aktif (sebulan sekali)"
-                                    : "Pengingat cookies dimatikan",
-                                    Toast.LENGTH_SHORT).show();
+                                    : "Pengingat cookies dimatikan", false);
                             break;
                         }
                         case 6: showManifestUrlSetting(); break;
@@ -3330,8 +3664,7 @@ public class MainActivity extends Activity {
                     prefs.edit().putInt(KEY_TEXT_ZOOM, zooms[which]).apply();
                     for (Tab t : tabs) t.webView.getSettings().setTextZoom(zooms[which]);
                     d.dismiss();
-                    Toast.makeText(this, "Ukuran teks " + zooms[which] + "%",
-                            Toast.LENGTH_SHORT).show();
+                    showToast("Ukuran teks " + zooms[which] + "%", false);
                 })
                 .setNegativeButton("Batal", null)
                 .show();
@@ -3348,8 +3681,7 @@ public class MainActivity extends Activity {
                 .setSingleChoiceItems(names, checked, (d, which) -> {
                     prefs.edit().putString(KEY_HOMEPAGE, values[which]).apply();
                     d.dismiss();
-                    Toast.makeText(this, "Tab baru membuka: " + names[which],
-                            Toast.LENGTH_SHORT).show();
+                    showToast("Tab baru membuka: " + names[which], false);
                 })
                 .setNegativeButton("Batal", null)
                 .show();
@@ -3384,8 +3716,8 @@ public class MainActivity extends Activity {
                             t.webView.clearFormData();
                         }
                     }
-                    Toast.makeText(this, "Data penjelajahan dihapus (" + ranges[which]
-                            + ", " + removed + " riwayat)", Toast.LENGTH_LONG).show();
+                    showToast("Data penjelajahan dihapus (" + ranges[which]
+                            + ", " + removed + " riwayat)", true);
                 })
                 .setNegativeButton("Batal", null)
                 .show();
@@ -3445,8 +3777,7 @@ public class MainActivity extends Activity {
     private void showSiteSettings() {
         String url = currentPageUrl();
         if (url == null) {
-            Toast.makeText(this, "Buka situs dulu untuk setelan situs",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Buka situs dulu untuk setelan situs", false);
             return;
         }
         final String host = hostOf(url);
@@ -3463,10 +3794,9 @@ public class MainActivity extends Activity {
                         case 0: toggleDesktopMode(); break;
                         case 1: {
                             boolean disabled = toggleDomainInList(KEY_JS_DISABLED, host);
-                            Toast.makeText(this, disabled
+                            showToast(disabled
                                     ? "JavaScript mati untuk " + host
-                                    : "JavaScript aktif untuk " + host,
-                                    Toast.LENGTH_SHORT).show();
+                                    : "JavaScript aktif untuk " + host, false);
                             if (t != null) {
                                 t.webView.getSettings().setJavaScriptEnabled(!disabled);
                                 t.webView.reload();
@@ -3476,10 +3806,9 @@ public class MainActivity extends Activity {
                         case 2: {
                             boolean blocked = toggleDomainInList(KEY_COOKIE_BLOCKED, host);
                             if (blocked) expireCookiesForHost(host);
-                            Toast.makeText(this, blocked
+                            showToast(blocked
                                     ? "Cookies diblokir & dihapus untuk " + host
-                                    : "Cookies diizinkan untuk " + host,
-                                    Toast.LENGTH_LONG).show();
+                                    : "Cookies diizinkan untuk " + host, true);
                             break;
                         }
                         case 3:
@@ -3502,8 +3831,7 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQ_VOICE_SEARCH);
         } catch (Exception e) {
-            Toast.makeText(this, "Pencarian suara tidak tersedia di perangkat ini",
-                    Toast.LENGTH_LONG).show();
+            showToast("Pencarian suara tidak tersedia di perangkat ini", true);
         }
     }
 
@@ -3514,8 +3842,8 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQ_QR_SCAN);
         } catch (Exception e) {
-            Toast.makeText(this, "Tidak ada aplikasi pemindai QR terpasang; "
-                    + "Estte tidak meminta izin kamera", Toast.LENGTH_LONG).show();
+            showToast("Tidak ada aplikasi pemindai QR terpasang; "
+                    + "Estte tidak meminta izin kamera", true);
         }
     }
 
@@ -3525,8 +3853,7 @@ public class MainActivity extends Activity {
     private void translatePage() {
         Tab t = current();
         if (t == null || t.isHome || t.currentUrl == null) {
-            Toast.makeText(this, "Buka halaman dulu untuk diterjemahkan",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Buka halaman dulu untuk diterjemahkan", false);
             return;
         }
         final String url = t.currentUrl;
@@ -3541,8 +3868,7 @@ public class MainActivity extends Activity {
                         newTab(false);
                         loadInCurrent(translated);
                     } catch (Exception e) {
-                        Toast.makeText(this, "Gagal membuka terjemahan",
-                                Toast.LENGTH_SHORT).show();
+                        showToast("Gagal membuka terjemahan", false);
                     }
                 })
                 .setNegativeButton("Batal", null)
@@ -3552,8 +3878,7 @@ public class MainActivity extends Activity {
     private void readerMode() {
         Tab t = current();
         if (t == null || t.isHome) {
-            Toast.makeText(this, "Buka halaman dulu untuk mode baca",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Buka halaman dulu untuk mode baca", false);
             return;
         }
         String js = "(function(){var out=[];var seen={};"
@@ -3567,21 +3892,27 @@ public class MainActivity extends Activity {
                 text = new JSONObject("{\"v\":" + value + "}").optString("v", "");
             } catch (Exception ignored) { }
             if (text.trim().length() < 80) {
-                Toast.makeText(this, "Teks utama tidak ditemukan di halaman ini",
-                        Toast.LENGTH_LONG).show();
+                showToast("Teks utama tidak ditemukan di halaman ini", true);
                 return;
             }
             if (text.length() > 60000) text = text.substring(0, 60000) + "\n\u2026";
             TextView body = new TextView(this);
             body.setText(text);
-            body.setTextSize(17);
-            body.setLineSpacing(dp(4), 1.15f);
+            body.setTextSize(17.5f);
+            body.setTypeface(Typeface.SERIF);
+            body.setLineSpacing(dp(5), 1.22f);
             body.setTextColor(colText);
             body.setTextIsSelectable(true);
-            body.setPadding(dp(22), dp(18), dp(22), dp(18));
+            body.setPadding(dp(24), dp(22), dp(24), dp(22));
+            body.setBackground(roundedBg(colSheet, 24, colCardStroke));
+            body.setElevation(dp(2));
+            LinearLayout wrap = new LinearLayout(this);
+            wrap.setOrientation(LinearLayout.VERTICAL);
+            wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
+            wrap.addView(body);
             ScrollView scroll = new ScrollView(this);
             scroll.setBackground(makeBatikBackground());
-            scroll.addView(body);
+            scroll.addView(wrap);
             dialog().setTitle("Mode baca")
                     .setView(scroll)
                     .setPositiveButton("Tutup", null)
@@ -3593,8 +3924,7 @@ public class MainActivity extends Activity {
 
     private void exportBookmarks() {
         if (isIncognito()) {
-            Toast.makeText(this, "Mode samaran tidak menyimpan bookmark",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Mode samaran tidak menyimpan bookmark", false);
             return;
         }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -3605,15 +3935,13 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQ_EXPORT_BOOKMARKS);
         } catch (Exception e) {
-            Toast.makeText(this, "Tidak ada aplikasi pemilih berkas",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Tidak ada aplikasi pemilih berkas", false);
         }
     }
 
     private void importBookmarks() {
         if (isIncognito()) {
-            Toast.makeText(this, "Mode samaran tidak menyimpan bookmark",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Mode samaran tidak menyimpan bookmark", false);
             return;
         }
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -3622,8 +3950,7 @@ public class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQ_IMPORT_BOOKMARKS);
         } catch (Exception e) {
-            Toast.makeText(this, "Tidak ada aplikasi pemilih berkas",
-                    Toast.LENGTH_SHORT).show();
+            showToast("Tidak ada aplikasi pemilih berkas", false);
         }
     }
 
@@ -3633,10 +3960,9 @@ public class MainActivity extends Activity {
             java.io.OutputStream out = getContentResolver().openOutputStream(uri);
             out.write(arr.toString(2).getBytes("UTF-8"));
             out.close();
-            Toast.makeText(this, arr.length() + " bookmark diekspor",
-                    Toast.LENGTH_SHORT).show();
+            showToast(arr.length() + " bookmark diekspor", false);
         } catch (Exception e) {
-            Toast.makeText(this, "Ekspor bookmark gagal", Toast.LENGTH_SHORT).show();
+            showToast("Ekspor bookmark gagal", false);
         }
     }
 
@@ -3677,12 +4003,11 @@ public class MainActivity extends Activity {
                 added++;
             }
             saveJsonArray(KEY_BOOKMARKS, cur);
-            Toast.makeText(this, added + " bookmark diimpor ke "
+            showToast(added + " bookmark diimpor ke "
                     + profileName(profileIndex())
-                    + (skipped > 0 ? ", " + skipped + " dilewati" : ""),
-                    Toast.LENGTH_LONG).show();
+                    + (skipped > 0 ? ", " + skipped + " dilewati" : ""), true);
         } catch (Exception e) {
-            Toast.makeText(this, "Berkas bookmark tidak valid", Toast.LENGTH_LONG).show();
+            showToast("Berkas bookmark tidak valid", true);
         }
     }
 
@@ -3767,8 +4092,7 @@ public class MainActivity extends Activity {
                         t.webView.clearCache(true);
                         t.webView.clearFormData();
                     }
-                    Toast.makeText(this, "Cookies & cache " + profileName(profileIndex()) + " dihapus",
-                            Toast.LENGTH_SHORT).show();
+                    showToast("Cookies & cache " + profileName(profileIndex()) + " dihapus", false);
                 })
                 .setNegativeButton("Batal", null)
                 .show();
@@ -3802,17 +4126,16 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Simpan", (d, w) -> {
                     String url = input.getText().toString().trim();
                     if (!url.isEmpty() && !url.toLowerCase().startsWith("https://")) {
-                        Toast.makeText(this, "URL manifest harus HTTPS",
-                                Toast.LENGTH_LONG).show();
+                        showToast("URL manifest harus HTTPS", true);
                         return;
                     }
                     prefs.edit()
                             .putString(KEY_MANIFEST_URL, url)
                             .remove(KEY_LAST_UPDATE_CHECK)
                             .apply();
-                    Toast.makeText(this, url.isEmpty()
+                    showToast(url.isEmpty()
                             ? "Cek update otomatis dimatikan"
-                            : "URL manifest disimpan", Toast.LENGTH_SHORT).show();
+                            : "URL manifest disimpan", false);
                 })
                 .setNegativeButton("Batal", null)
                 .show();
@@ -3830,15 +4153,13 @@ public class MainActivity extends Activity {
         final String manifestUrl = manifestUrl();
         if (manifestUrl.isEmpty()) {
             if (manual) {
-                Toast.makeText(this,
-                        "URL manifest update belum diatur (menu ⋮ → URL manifest update)",
-                        Toast.LENGTH_LONG).show();
+                showToast("URL manifest update belum diatur (menu titik tiga, lalu URL manifest update)", true);
             }
             return;
         }
         if (!manifestUrl.toLowerCase().startsWith("https://")) {
             if (manual) {
-                Toast.makeText(this, "URL manifest harus HTTPS", Toast.LENGTH_LONG).show();
+                showToast("URL manifest harus HTTPS", true);
             }
             return;
         }
@@ -3858,14 +4179,13 @@ public class MainActivity extends Activity {
                         if (!manual && !mandatory && remoteCode == skipped) return;
                         showUpdatePopup(remoteCode, remoteName, apkUrl, changelog, mandatory);
                     } else if (manual) {
-                        Toast.makeText(this, "Sudah versi terbaru (v"
-                                + installedVersionName() + ")", Toast.LENGTH_SHORT).show();
+                        showToast("Sudah versi terbaru (v"
+                                + installedVersionName() + ")", false);
                     }
                 });
             } catch (Exception e) {
                 if (manual) {
-                    runOnUiThread(() -> Toast.makeText(this,
-                            "Gagal memeriksa update", Toast.LENGTH_SHORT).show());
+                    runOnUiThread(() -> showToast("Gagal memeriksa update", false));
                 }
             }
         }).start();
@@ -3916,7 +4236,7 @@ public class MainActivity extends Activity {
 
     private void downloadAndInstall(final String apkUrl) {
         if (apkUrl == null || !apkUrl.toLowerCase().startsWith("https://")) {
-            Toast.makeText(this, "URL APK update harus HTTPS", Toast.LENGTH_LONG).show();
+            showToast("URL APK update harus HTTPS", true);
             return;
         }
         // Dialog unduhan update memakai bilah SkewLoader yang sama.
@@ -3985,8 +4305,7 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     progress.dismiss();
-                    Toast.makeText(this, "Unduhan update gagal",
-                            Toast.LENGTH_LONG).show();
+                    showToast("Unduhan update gagal", true);
                 });
             }
         }).start();
@@ -3995,16 +4314,13 @@ public class MainActivity extends Activity {
     private void installApk(File apk) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && !getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(this,
-                    "Izinkan Estte Browser memasang aplikasi, lalu ketuk Update lagi",
-                    Toast.LENGTH_LONG).show();
+            showToast("Izinkan Estte Browser memasang aplikasi, lalu ketuk Update lagi", true);
             try {
                 Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + getPackageName()));
                 startActivity(settings);
             } catch (Exception e) {
-                Toast.makeText(this, "Tidak bisa membuka pengaturan izin install",
-                        Toast.LENGTH_SHORT).show();
+                showToast("Tidak bisa membuka pengaturan izin install", false);
             }
             return;
         }
@@ -4016,8 +4332,7 @@ public class MainActivity extends Activity {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this, "Tidak bisa membuka installer Android",
-                    Toast.LENGTH_LONG).show();
+            showToast("Tidak bisa membuka installer Android", true);
         }
     }
 

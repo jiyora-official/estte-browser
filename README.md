@@ -1,11 +1,39 @@
 # Estte Browser
 
-> Catatan repository: aset biner (ikon PNG dan font TTF) tidak ikut diunggah ke repository ini; APK siap pasang tersedia di halaman Releases. Berkas `EstteBrowser.apk.b64` adalah APK yang sama dalam bentuk base64 untuk keperluan rilis otomatis.
-
 Browser Android umum yang sederhana dan aman — untuk pencarian apa saja,
 dengan pintasan umum Google, YouTube, Wikipedia, dan Berita.
-Nama paket: `id.bagas.browser`, versi **1.7** (versionCode 8),
+Nama paket: `id.bagas.browser`, versi **1.8** (versionCode 9),
 Android 9.0 (API 28) ke atas.
+
+## Rincian update v1.8 — desain ulang elegan menyeluruh
+
+- **Menu titik tiga menjadi bottom sheet modern**: sudut atas membulat
+  besar, pegangan geser, kepala berisi logo dan label profil, bisa
+  digeser ke bawah atau diketuk di luar untuk menutup, daftar digulir,
+  item berbahaya (hapus data) berwarna merah lembut.
+- **Semua ikon emoji diganti ikon vektor garis** yang digambar
+  programatis dengan gaya konsisten (garis setara 2dp, ujung membulat,
+  satu warna mengikuti tema, aksen warna profil): menu, toolbar, pil
+  alamat (gembok), halaman awal, pengalih tab, saran pencarian, cari
+  di halaman, daftar unduhan/bacaan/riwayat/bookmark, dan dialog.
+- **Semua dialog diseragamkan**: kartu membulat besar, gradasi batik
+  halus, bayangan lembut, tombol pil (utama terisi warna profil),
+  daftar lega dengan pemisah tipis dan efek sentuh ripple — termasuk
+  konfirmasi, PIN, popup update, peringatan phishing, hapus jejak
+  situs, setelan situs, dan pengaturan.
+- **Halaman awal disegarkan**: logo dalam kartu membulat bergradasi,
+  kotak pencarian pil dengan ikon vektor, pintasan lingkaran gradasi
+  lembut (huruf/ikon vektor), tipografi berjenjang dan jarak lega.
+- **Layar pembuka lebih elegan**: logo lebih ramping di atas kartu
+  lingkaran lembut, nama aplikasi tipografi modern, loading SkewLoader
+  tetap sama di semua indikator.
+- **Mode baca** memakai kartu membulat dan huruf serif nyaman;
+  **keadaan kosong** (unduhan, daftar bacaan, riwayat, bookmark)
+  menampilkan ikon vektor besar dengan penjelasan; **toast** diganti
+  snackbar pil di dalam aplikasi dengan animasi fade/slide halus yang
+  menghormati skala animasi sistem.
+- Mode terang dan gelap sama-sama disesuaikan. Fitur, keamanan, dan
+  izin tidak berubah; ukuran APK tetap sekitar 214 KB.
 
 ## Rincian update v1.7 — update otomatis dari GitHub
 

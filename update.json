@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
+  "versionCode": 9,
+  "versionName": "1.8",
   "apkUrl": "https://raw.githubusercontent.com/jiyora-official/estte-browser/main/EstteBrowser.apk",
-  "changelog": "- Update otomatis dari GitHub kini aktif secara bawaan: aplikasi memeriksa versi baru dari repository resmi Estte Browser dan menampilkan popup berisi rincian update.\n- URL manifest update tetap bisa diganti atau dikosongkan lewat menu Pengaturan.",
+  "changelog": "- Desain ulang elegan menyeluruh: menu menjadi bottom sheet modern dengan pegangan geser.\n- Semua ikon emoji diganti ikon vektor garis yang konsisten di seluruh aplikasi.\n- Dialog, halaman awal, layar pembuka, mode baca, keadaan kosong, dan notifikasi disegarkan: kartu membulat, gradasi batik halus, tombol pil, animasi halus.\n- Fitur dan keamanan tetap sama.",
   "mandatory": false
 }
